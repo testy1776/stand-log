@@ -101,6 +101,8 @@ table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
 .gw button{min-height:36px;min-width:40px;padding:4px 6px;font-size:14px}.gw button.on{background:#5ad17a;color:#08130b;border-color:#5ad17a;font-weight:600}
 .btnlink{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none}
 button:disabled{opacity:.35}
+.plf{margin:8px 0}.night{font-weight:600}.n-ok{color:#5ad17a}.n-no{color:#ff7b72}.n-check{color:var(--hot2)}
+.leaflet-popup-content .n-ok{color:#5ad17a}.leaflet-popup-content .n-no{color:#ff7b72}.leaflet-popup-content .n-check{color:#ffb347}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:1000;font-weight:600;max-width:90vw}
 @media (prefers-reduced-motion:no-preference){button{transition:background .15s}}
 </style>
@@ -164,6 +166,7 @@ button:disabled{opacity:.35}
     <div class="seg4" id="pMode"><button data-m="move">Move map</button><button data-m="stand">+ Stand</button><button data-m="truck">+ Truck</button><button data-m="note">+ Note</button></div>
     <div id="pmap" class="map"></div>
     <div class="legend"><span><i class="sq" style="background:#5ab0c8"></i>Downwind of stand</span><span><i style="background:#e0524a"></i>Called recently</span><span><i style="background:#7d8a82"></i>Older stand</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public</span><span><i class="sq" style="background:#c38bff"></i>IHAP</span></div>
+    <div class="seg plf"><button data-f="all">All public land</button><button data-f="night">Night-friendly only</button></div>
     <h3>Wind at your stands</h3>
     <div class="seg" id="pSrc"><button data-s="plan">At plan time</button><button data-s="now">Right now</button></div>
     <div class="row"><button id="pWindOnly">Wind-ready stands only</button><span class="dim" id="pWindMsg"></span></div>
@@ -182,7 +185,8 @@ button:disabled{opacity:.35}
 <section id="map" hidden>
   <h1>Map</h1>
   <div class="legend"><span><i style="background:var(--bad)"></i>Killed</span><span><i style="background:var(--hot2)"></i>Seen</span><span><i style="background:#7d8a82"></i>None seen</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public hunting land</span><span><i class="sq" style="background:#c38bff"></i>IHAP walk-in</span></div>
-  <p class="dim">Public land and IHAP boundaries from the Iowa DNR. Tap an area for its name. Always check the DNR Hunting Atlas for current rules.</p>
+  <div class="seg plf"><button data-f="all">All public land</button><button data-f="night">Night-friendly only</button></div>
+  <p class="dim">Boundaries from the Iowa DNR. Solid outline: state wildlife, forestry and IHAP areas where state rules set no hours for coyotes. Dashed: county, Corps or parks-run land, so check local hours. Gray: state parks, preserves and federal refuges, closed at night. Tap an area for details. This is a guide, not the law: check posted rules and the DNR Hunting Atlas.</p>
   <div id="bigmap" class="map"></div>
 </section>
 
@@ -523,7 +527,7 @@ function renderArea(){
   else{const last=n[0],days=Math.round((cur.start-last.start)/864e5);
     s=`${n.length} other stand${n.length>1?'s':''} within ½ mile in the ${NEAR_DAYS} days before this one. Last was ${fmtDate(last.start)}${days?`, ${days} day${days>1?'s':''} earlier`:', same day'}.`;
     if(n.length>=2)s+=' Coyotes here may be getting call-shy.'}
-  if(cur.publicArea)s=`${cur.publicIhap?'IHAP walk-in area':'Public hunting area'}: ${cur.publicArea}. `+s;
+  if(cur.publicArea){const a=PL&&cur.lat!=null&&publicAt(cur.lat,cur.lon);s=`${cur.publicIhap?'IHAP walk-in area':'Public hunting area'}: ${cur.publicArea}. ${a?nightRule(a,cur.start).t+' ':''}`+s}
   if(pub)s+=' Public land: others may have called here without you knowing. Note any sign below.';
   el.textContent=s;
 }
@@ -558,13 +562,13 @@ function addLayers(m,interactive){
   const pub=L.layerGroup().addTo(m);
   L.control.layers({'Satellite':satG,'Street':osm},{'Public hunting land':pub},{position:'topright'}).addTo(m);
   m.attributionControl.setPrefix('Leaflet');
-  loadPL().then(fc=>{if(fc)pub.addLayer(plLayer(fc,interactive))});
+  plLayers.push({g:pub,i:interactive});loadPL().then(fc=>{if(fc)pub.addLayer(plLayer(fc,interactive))});
   const Loc=L.Control.extend({onAdd(){const b=L.DomUtil.create('button','locbtn');b.type='button';b.title='Show my location';b.setAttribute('aria-label','Show my location');b.textContent='◎';
     L.DomEvent.disableClickPropagation(b);b.onclick=()=>{startWatch();if(me)m.setView([me.lat,me.lon],Math.max(m.getZoom(),15));else{centerNext=m;toast('Finding you…')}};return b}});
   new Loc({position:'bottomright'}).addTo(m);
 }
 /* ---------- public hunting land from the Iowa DNR, kept on the phone for use without signal ---------- */
-const PL_URL='https://programs.iowadnr.gov/geospatial/rest/services/Recreation/Recreation/MapServer/9/query?where=1%3D1&outFields=AREA_NAME,MANAGE,OWNER,Acres,County&outSR=4326&maxAllowableOffset=0.00008&geometryPrecision=5&resultRecordCount=2000&f=geojson';
+const PL_URL='https://programs.iowadnr.gov/geospatial/rest/services/Recreation/Recreation/MapServer/9/query?where=1%3D1&outFields=AREA_NAME,MANAGE,OWNER,Acres,County,NOTES&outSR=4326&maxAllowableOffset=0.00008&geometryPrecision=5&resultRecordCount=2000&f=geojson';
 let PL=null,plLoading=null;
 function prepPL(fc){
   for(const f of fc.features){const p=f.properties||(f.properties={});p.ihap=/^IHAP/i.test(p.AREA_NAME||'')||p.MANAGE==='PRIVATE';
@@ -590,10 +594,30 @@ function publicAt(lat,lon){
     for(const P of f._polys)if(ringHas(P[0],lon,lat)&&!P.slice(1).some(h=>ringHas(h,lon,lat)))return f.properties}
   return null;
 }
+// Night rule by who manages the land. Iowa sets no hours for coyotes, but parks, refuges and many county areas close at night.
+function nightRule(p,t=Date.now()){
+  const m=(p.MANAGE||'').toUpperCase(),n=(p.NOTES||'').trim(),N=n.toUpperCase(),extra=n&&!/^DNR$/i.test(n)?` Area note: ${n}.`:'';
+  if(/YOUTH/.test(N))return{k:'no',t:'Youth hunting only.'};
+  if(/USFWS|^FWS/.test(m))return{k:'no',t:'Federal wildlife refuge: no night hunting, and some refuges allow coyotes by shotgun only.'+extra};
+  if(/PARKS/.test(m))return/STATE PARK|PRESERVE/i.test(p.AREA_NAME||'')?{k:'no',t:'State park or preserve: everyone must be out from 10:30 PM to 4 AM.'+extra}
+    :{k:'check',t:'Run by DNR Parks: state parks close 10:30 PM to 4 AM, so check this area\'s posted hours.'+extra};
+  if(p.ihap){const mo=new Date(t).getMonth()+1;return mo>=9||mo<=5?{k:'ok',t:'IHAP walk-in, open Sept 1 to May 31. State rules apply: walk in only, no vehicles.'}:{k:'no',t:'IHAP walk-in season is Sept 1 to May 31.'}}
+  if(/CCB/.test(m))return{k:'check',t:`County area run by ${p.MANAGE}: counties set their own hours, and many close 10:30 PM to sunrise.`+extra};
+  if(/ACOE/.test(m))return{k:'check',t:'Army Corps of Engineers land: check posted hours.'+extra};
+  if(/BOW HUNTING ONLY/.test(N))return{k:'check',t:'Bow hunting only.'+extra};
+  if(/^DNR/.test(m))return{k:'ok',t:'State wildlife area: coyote season has no hour limits. Light rules apply, and decoys aren\'t allowed from 1 hour after sunset to midnight.'+extra};
+  return{k:'check',t:'Check this area\'s rules.'+extra};
+}
+const plFilter=()=>ls.get('plFilter')||'all';
+const plLayers=[];
+function refreshPL(){if(!PL)return;for(const o of plLayers){o.g.clearLayers();o.g.addLayer(plLayer(PL,o.i))}$$('.plf button').forEach(b=>b.classList.toggle('on',b.dataset.f===plFilter()))}
 function plLayer(fc,interactive){
-  return L.geoJSON(fc,{renderer:L.canvas({padding:.3}),interactive,
-    style:f=>({color:f.properties.ihap?'#c38bff':'#ffd23f',weight:1.5,opacity:.9,fillOpacity:.16}),
-    onEachFeature:interactive?(f,l)=>{const p=f.properties;l.bindPopup(`<b>${esc(p.AREA_NAME)}</b><br>${p.ihap?'IHAP: private land open to walk-in hunting':'Public hunting area'}<br>${esc(p.Acres)} acres · ${esc(p.County)} County${p.MANAGE?`<br>Managed by ${esc(p.MANAGE)}`:''}`);
+  const when=plan?.when||Date.now(),night=plFilter()==='night';
+  const shown=night?{type:'FeatureCollection',features:fc.features.filter(f=>nightRule(f.properties,when).k==='ok')}:fc;
+  return L.geoJSON(shown,{renderer:L.canvas({padding:.3}),interactive,
+    style:f=>{const k=nightRule(f.properties,when).k;return k==='no'?{color:'#9aa39e',weight:1.5,opacity:.8,dashArray:'2 5',fillOpacity:.05}
+      :{color:f.properties.ihap?'#c38bff':'#ffd23f',weight:1.5,opacity:.9,dashArray:k==='check'?'7 6':null,fillOpacity:k==='check'?.07:.16}},
+    onEachFeature:interactive?(f,l)=>{const p=f.properties,r=nightRule(p,when);l.bindPopup(`<b>${esc(p.AREA_NAME)}</b><br>${p.ihap?'IHAP: private land open to walk-in hunting':'Public hunting area'}<br>${esc(p.Acres)} acres · ${esc(p.County)} County${p.MANAGE?`<br>Managed by ${esc(p.MANAGE)}`:''}<br><span class="night n-${r.k}">${r.k==='ok'?'Night: OK':r.k==='no'?'Night: no':'Night: check'}</span> ${esc(r.t)}`,{maxWidth:260});
       l.off('click',l._openPopup,l);l.on('click',e=>{if(l._map===pmap&&planDrop(e))return;l.openPopup(e.latlng)})}:null});
 }
 function checkPublic(h){
@@ -614,7 +638,7 @@ function drawMe(){for(const m of [smap,bmap,pmap]){if(!m||!me)continue;let o=meM
   if(!o){o={c:L.circle([me.lat,me.lon],{radius:me.acc,color:'#4da3ff',weight:1,fillOpacity:.1,interactive:false}).addTo(m),d:L.circleMarker([me.lat,me.lon],{radius:7,color:'#fff',weight:2,fillColor:'#4da3ff',fillOpacity:1,interactive:false}).addTo(m)};meMarks.set(m,o)}
   else{o.c.setLatLng([me.lat,me.lon]).setRadius(me.acc);o.d.setLatLng([me.lat,me.lon])}}}
 let bmap,bgroup;
-function drawMap(){
+function drawMap(){$$('.plf button').forEach(b=>b.classList.toggle('on',b.dataset.f===plFilter()));
   if(!bmap){bmap=L.map('bigmap');addLayers(bmap,true);bgroup=L.featureGroup().addTo(bmap)}
   setTimeout(()=>{bmap.invalidateSize();
     bgroup.clearLayers();
@@ -812,7 +836,7 @@ function renderPlanList(){
       rows.push(`<div>Nearest past stand: ${np?`${esc(fmtDate(np.h.start))}, ${esc(yd(np.d))} ${card(brg(p.lat,p.lon,np.h.lat,np.h.lon))}`:'none logged yet'}</div>`);
     }
     if(prev)rows.push(`<div>From ${esc(prev.name)}: ${esc(yd(dist(prev.lat,prev.lon,p.lat,p.lon)))} ${card(brg(prev.lat,prev.lon,p.lat,p.lon))}</div>`);
-    if(p.kind!=='note')rows.push(`<div>${p.publicArea?`${p.publicIhap?'IHAP walk-in':'Public'}: ${esc(p.publicArea)}`:'Not on mapped public land'}</div>`);
+    if(p.kind!=='note'){const a=PL&&publicAt(p.lat,p.lon),r=a&&nightRule(a,plan.when);rows.push(a?`<div>${a.ihap?'IHAP walk-in':'Public'}: ${esc(a.AREA_NAME)}</div><div class="night n-${r.k}">${r.k==='ok'?'Night: OK':r.k==='no'?'Night: no':'Night: check'} · ${esc(r.t)}</div>`:'<div>Not on mapped public land</div>')}
     if(p.huntId){const h=hunts.find(x=>x.id===p.huntId);if(h)rows.push(`<div class="done">Hunted ${esc(fmtTime(h.start))}${h.coyotes.length?`, ${h.coyotes.length} seen`:''}</div>`)}
     const gw=p.kind==='stand'?`<div class="gw" data-gw="${p.id}"><span class="dim">Good winds</span>${CARD.map(d=>`<button type="button" class="${p.goodWinds?.includes(d)?'on':''}" data-d="${d}">${d}</button>`).join('')}</div>`:'';
     return `<div class="prow${selPt===p.id?' sel':''}${skipped(p)?' skip':''}" data-pt="${p.id}">
@@ -854,7 +878,7 @@ function renderPlan(fit){
     $('#pWindMsg').textContent=plan.windSrc==='now'?'Showing the wind right now at each stand.':`Showing the forecast wind at each stand for ${fmtTime(plan.when)}.`;
     const a=alertCfg();$('#aMi').value=a.mi;$('#aDays').value=a.days}
   $('#pmap').classList.toggle('dropping',pmode!=='move');
-  if(pmap){pmap.invalidateSize();drawPlanMap(fit)}renderPlanList();renderPlanWx();
+  if(pmap){pmap.invalidateSize();drawPlanMap(fit)}$$('.plf button').forEach(b=>b.classList.toggle('on',b.dataset.f===plFilter()));renderPlanList();renderPlanWx();
   if(plan){loadPlanFc();loadWinds()}
 }
 async function startFromPoint(p){
@@ -867,10 +891,11 @@ async function startFromPoint(p){
 }
 
 /* planner events */
+$$('.plf button').forEach(b=>b.onclick=()=>{ls.set('plFilter',b.dataset.f);refreshPL();toast(b.dataset.f==='night'?'Showing only areas where state rules allow coyote hunting at night.':'Showing all public land.')});
 $('#pNew').onclick=newPlan;$('#pNew2').onclick=newPlan;
 $('#pSel').onchange=e=>{plan=plans.find(p=>p.id===e.target.value)||plan;ls.set('curPlan',plan.id);selPt=null;renderPlan(true)};
 $('#pName').onchange=e=>{plan.name=e.target.value.trim()||plan.name;savePlan(plan);renderPlan()};
-$('#pWhen').onchange=e=>{const t=fromLocal(e.target.value);if(!t)return;plan.when=t;for(const p of plan.points)p.wind=null;savePlan(plan);renderPlan()};
+$('#pWhen').onchange=e=>{const t=fromLocal(e.target.value);if(!t)return;plan.when=t;for(const p of plan.points)p.wind=null;savePlan(plan);renderPlan();refreshPL()};
 $$('#pMode button').forEach(b=>b.onclick=()=>{pmode=b.dataset.m;renderPlan();if(pmode!=='move')toast(`Tap the map to drop a ${PKIND[pmode].toLowerCase()}.`)});
 $$('#pSrc button').forEach(b=>b.onclick=()=>{plan.windSrc=b.dataset.s;for(const p of plan.points)p.wind=null;savePlan(plan);renderPlan()});
 $('#pWindOnly').onclick=()=>{plan.windOnly=!plan.windOnly;savePlan(plan);renderPlan()};

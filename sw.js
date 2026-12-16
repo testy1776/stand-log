@@ -1,4 +1,4 @@
-const SHELL = 'standlog-v6';
+const SHELL = 'standlog-v7';
 const TILES = 'standlog-tiles';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
