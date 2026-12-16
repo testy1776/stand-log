@@ -62,7 +62,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .coy{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border-radius:10px;padding:6px 6px 6px 12px;margin:6px 0}
 .sheet{background:var(--panel);border:1px solid var(--hot);border-radius:12px;padding:12px;margin:10px 0}
 label{display:block;margin:8px 0;color:var(--dim);font-size:14px}
-input[type=datetime-local],input[type=number],textarea,select{display:block;width:100%;margin-top:4px;background:#0a0f0c;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:16px;color:var(--ink)}
+input[type=datetime-local],input[type=number],input[type=text],input[type=password],textarea,select{display:block;width:100%;margin-top:4px;background:#0a0f0c;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:16px;color:var(--ink)}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:900;display:grid;grid-template-columns:repeat(3,1fr);background:#0a0f0c;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{border:0;border-radius:0;background:none;min-height:60px;color:var(--dim);font:600 17px "Barlow Condensed",sans-serif}
 nav button.on{color:var(--hot)}
@@ -92,6 +92,7 @@ table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
   <button id="newBtn" class="big">Start a stand</button>
   <div class="stats" id="stats"></div>
   <h2>Stands</h2>
+  <p class="dim" id="syncLine"></p>
   <div id="list"></div>
 </section>
 
@@ -143,6 +144,12 @@ table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
   <p class="dim">Your stands are saved on this phone only. Back them up now and then, and send the backup file to Claude when you want it analyzed.</p>
   <div class="row"><button id="expJson" class="hot">Back up (JSON)</button><button id="expCsv">Spreadsheet (CSV)</button></div>
   <label>Restore or merge a backup <input type="file" id="imp" accept="application/json,.json"></label>
+  <h2>Sync for Claude</h2>
+  <p class="dim">Copies your log to a private GitHub repository a few seconds after each change, so Claude can read and analyze it. Your key is kept only on this phone and is only sent to GitHub.</p>
+  <label>Repository <input type="text" id="syRepo" placeholder="your-name/stand-log-data" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+  <label>GitHub key <input type="password" id="syTok" placeholder="github_pat_…" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+  <div class="row"><button id="sySave" class="hot">Save and sync</button><button id="syNow">Sync now</button><button id="syForget" class="ghost danger">Remove key</button></div>
+  <p id="syMsg" class="note">Sync is off.</p>
   <h2>Night mode</h2>
   <div class="row"><button id="redBtn">Red screen</button><span class="dim">Dims everything to red to save your night vision.</span></div>
   <h2>About the data</h2>
@@ -176,8 +183,64 @@ const dbOpen=()=>new Promise((res,rej)=>{const r=indexedDB.open('standlog',1);r.
 const store=m=>db.transaction('hunts',m).objectStore('hunts');
 const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const loadAll=async()=>{hunts=(await req(store('readonly').getAll())).sort((a,b)=>b.start-a.start)};
-async function save(h){h.updated=Date.now();await req(store('readwrite').put(h));const i=hunts.findIndex(x=>x.id===h.id);if(i<0)hunts.unshift(h);else hunts[i]=h;hunts.sort((a,b)=>b.start-a.start)}
-async function remove(id){await req(store('readwrite').delete(id));hunts=hunts.filter(h=>h.id!==id)}
+async function save(h){h.updated=Date.now();await req(store('readwrite').put(h));const i=hunts.findIndex(x=>x.id===h.id);if(i<0)hunts.unshift(h);else hunts[i]=h;hunts.sort((a,b)=>b.start-a.start);scheduleSync()}
+const norm=h=>{h.calls=h.calls||[];h.extras=h.extras||[];h.press=h.press||[];h.coyotes=h.coyotes||[];return h};
+
+/* ---------- GitHub sync: the key stays in this phone's storage and only goes to api.github.com ---------- */
+const SYNC_PATH='stand-log.json';
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+const cfg=()=>{try{return JSON.parse(ls.get('sync')||'null')}catch(e){return null}};
+const setCfg=c=>ls.set('sync',c?JSON.stringify(c):null);
+let tomb=[];try{tomb=JSON.parse(ls.get('tomb')||'[]')}catch(e){}
+const saveTomb=()=>ls.set('tomb',JSON.stringify(tomb));
+const enc64=str=>{const b=new TextEncoder().encode(str);let o='';for(let i=0;i<b.length;i+=0x8000)o+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(o)};
+const dec64=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const ghFetch=(c,method,body,raw)=>fetch(`https://api.github.com/repos/${c.repo}/contents/${SYNC_PATH}`,{method,cache:'no-store',
+  headers:{Authorization:`Bearer ${c.token}`,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},
+  body:body?JSON.stringify(body):undefined});
+const ghErr=st=>Error(st===401?'GitHub refused the key. It may have expired: make a new one and paste it here.':st===403?'The key can\'t write to that repository. Check it has Contents: Read and write.':st===404?'GitHub can\'t find that repository with this key. Check the name and that the key includes it.':`GitHub error ${st}. Will try again later.`);
+const payload=()=>`{"app":"stand-log","version":1,"exported":${JSON.stringify(new Date().toISOString())},"deleted":${JSON.stringify(tomb)},"hunts":[\n${hunts.map(h=>JSON.stringify(h)).join(',\n')}\n]}\n`;
+function syncMsg(t,bad){const m=$('#syMsg');if(m){m.textContent=t;m.classList.toggle('warn',!!bad)}const l=$('#syncLine');if(l)l.textContent=cfg()?.token?t:''}
+function syncStatus(){const c=cfg();if(!c?.token)return syncMsg('Sync is off.');if(c.err)return syncMsg(c.err,true);
+  syncMsg(c.last?`Synced ${fmtDate(c.last)}, ${fmtTime(c.last)} · ${c.lastCount} stand${c.lastCount===1?'':'s'} in ${c.repo}`:`Ready to sync to ${c.repo}.`)}
+let syncTimer=null,syncing=false,syncAgain=false;
+function scheduleSync(ms=15000){if(!cfg()?.token)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>{syncTimer=null;syncNow()},ms)}
+async function syncNow(manual,retry){
+  const c=cfg();if(!c?.token||!c.repo){if(manual)toast('Add your GitHub key in the Data tab first.');return}
+  if(!navigator.onLine){syncMsg('No signal. Will sync when you are back online.');return}
+  if(syncing){syncAgain=true;return}
+  syncing=true;clearTimeout(syncTimer);syncTimer=null;if(manual)syncMsg('Syncing…');
+  try{
+    let sha=null,remote={};
+    const g=await ghFetch(c,'GET');
+    if(g.status===200){const j=await g.json();sha=j.sha;let text=j.encoding==='base64'&&j.content?dec64(j.content):null;
+      if(text==null){const rr=await ghFetch(c,'GET',null,true);if(!rr.ok)throw ghErr(rr.status);text=await rr.text()}
+      try{remote=JSON.parse(text)}catch(e){remote={}}}
+    else if(g.status!==404)throw ghErr(g.status);
+    // merge: newest edit of each stand wins, and deletions from either side stick
+    for(const id of (Array.isArray(remote.deleted)?remote.deleted:[]))if(!tomb.includes(id))tomb.push(id);
+    saveTomb();
+    let pulled=0;
+    for(const h of (Array.isArray(remote.hunts)?remote.hunts:[])){
+      if(!h||!h.id||typeof h.start!=='number'||tomb.includes(h.id))continue;
+      const o=hunts.find(x=>x.id===h.id);
+      if(!o||(h.updated||0)>(o.updated||0)){await req(store('readwrite').put(norm(h)));pulled++}}
+    for(const id of tomb)if(hunts.some(h=>h.id===id))await req(store('readwrite').delete(id));
+    await loadAll();
+    const same=JSON.stringify(remote.hunts||[])===JSON.stringify(hunts)&&JSON.stringify(remote.deleted||[])===JSON.stringify(tomb);
+    if(!same){
+      const p=await ghFetch(c,'PUT',{message:`Sync ${hunts.length} stand${hunts.length===1?'':'s'}`,content:enc64(payload()),...(sha?{sha}:{})});
+      if((p.status===409||p.status===422)&&!retry){syncing=false;return await syncNow(manual,true)}
+      if(!p.ok)throw ghErr(p.status);
+    }
+    const n=cfg()||c;n.last=Date.now();n.lastCount=hunts.length;delete n.err;setCfg(n);syncStatus();
+    if(manual)toast(pulled?`Synced. ${pulled} stand${pulled===1?'':'s'} pulled in.`:'Synced.');
+    if(pulled&&!$('#home').hidden)renderHome();
+  }catch(e){const n=cfg();const msg=e instanceof TypeError?'Could not reach GitHub. Will try again later.':e.message;
+    if(n&&!(e instanceof TypeError)){n.err=msg;setCfg(n)}syncMsg(msg,true);if(manual)toast(msg)}
+  finally{syncing=false;if(syncAgain){syncAgain=false;scheduleSync(2000)}}
+}
+async function remove(id){await req(store('readwrite').delete(id));hunts=hunts.filter(h=>h.id!==id);if(!tomb.includes(id)){tomb.push(id);saveTomb()}scheduleSync(3000)}
 
 /* ---------- helpers ---------- */
 const pad=n=>String(n).padStart(2,'0');
@@ -501,11 +564,19 @@ $('#expCsv').onclick=()=>{
 $('#imp').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const j=JSON.parse(await f.text()),list=Array.isArray(j)?j:j.hunts;if(!Array.isArray(list))throw 0;
-    let n=0;for(const h of list){if(!h||!h.id||typeof h.start!=='number')continue;const o=hunts.find(x=>x.id===h.id);if(!o||(h.updated||0)>(o.updated||0)){h.calls=h.calls||[];h.extras=h.extras||[];h.press=h.press||[];h.coyotes=h.coyotes||[];await req(store('readwrite').put(h));n++}}
+    let n=0;for(const h of list){if(!h||!h.id||typeof h.start!=='number')continue;const o=hunts.find(x=>x.id===h.id);if(!o||(h.updated||0)>(o.updated||0)){await req(store('readwrite').put(norm(h)));n++}}
+    scheduleSync(3000);
     await loadAll();toast(`${n} stand${n===1?'':'s'} restored.`);
   }catch(x){toast('That file is not a Stand Log backup.')}
   e.target.value='';
 };
+$('#sySave').onclick=()=>{const repo=$('#syRepo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$|\/$/g,''),tok=$('#syTok').value.trim(),old=cfg();
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo))return toast('Repository should look like name/stand-log-data.');
+  const token=tok||old?.token;if(!token)return toast('Paste your GitHub key first.');
+  setCfg({repo,token,last:old?.repo===repo?old.last:null,lastCount:old?.lastCount});$('#syTok').value='';$('#syTok').placeholder='Key saved on this phone';syncNow(true)};
+$('#syNow').onclick=()=>syncNow(true);
+$('#syForget').onclick=e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to remove';setTimeout(()=>{b.dataset.armed='';b.textContent='Remove key'},4000);return}
+  setCfg(null);$('#syTok').placeholder='github_pat_…';b.dataset.armed='';b.textContent='Remove key';syncStatus();toast('Key removed from this phone.')};
 $('#redBtn').onclick=()=>{const on=document.documentElement.classList.toggle('red');try{localStorage.setItem('red',on?'1':'')}catch(e){}};
 try{if(localStorage.getItem('red'))document.documentElement.classList.add('red')}catch(e){}
 
@@ -521,8 +592,11 @@ async function backfill(){
   try{db=await dbOpen();await loadAll()}catch(e){$('#list').innerHTML='<p class="note warn">This browser blocked storage, so stands cannot be saved. Open the app in Safari or Chrome, not a private tab.</p>';return}
   renderHome();
   try{if(navigator.storage?.persist){const ok=await navigator.storage.persist();$('#storeMsg').textContent=ok?'This phone has agreed to keep your log stored.':'Tip: add this app to your home screen so the phone keeps your log stored.'}}catch(e){}
-  backfill();
-  addEventListener('online',backfill);
+  syncStatus();
+  {const c=cfg(),host=location.hostname;$('#syRepo').value=c?.repo||(host.endsWith('.github.io')?`${host.split('.')[0]}/stand-log-data`:'');if(c?.token)$('#syTok').placeholder='Key saved on this phone'}
+  await backfill();syncNow();
+  addEventListener('online',async()=>{await backfill();syncNow()});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&syncTimer)syncNow()});
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 }
