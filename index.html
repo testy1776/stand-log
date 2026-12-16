@@ -87,7 +87,7 @@ table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .seg4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.seg4 button{padding:6px 4px;font-weight:600}
 .seg4 button.on,#pWindOnly.on{background:var(--hot);color:#160b02;border-color:var(--hot)}
-.mk{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--hot);color:#160b02;font:700 16px "Barlow Condensed",sans-serif;border:3px solid #fff;box-shadow:0 1px 5px #000a;flex:none}
+.mk{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--hot);color:#160b02;font:700 16px "Barlow Condensed",sans-serif;border:3px solid #fff;box-shadow:0 1px 5px #000a;flex:none}
 .mk.tr{border-radius:6px;background:#3d5a80;color:#fff;width:26px;height:26px}.mk.nt{background:#ffd23f;width:26px;height:26px}
 .mk.w-ok{border-color:#5ad17a}.mk.w-bad{border-color:#e0524a}.mk.skip{opacity:.35}.mk.rec{box-shadow:0 0 0 4px #e0524a99}.mk.sel{transform:scale(1.2)}
 .lgl{background:#000b;color:#fff;font:600 12px Barlow,sans-serif;padding:1px 6px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-50%)}
@@ -103,6 +103,11 @@ table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
 button:disabled{opacity:.35}
 .plf{margin:8px 0}.night{font-weight:600}.n-ok{color:#5ad17a}.n-no{color:#ff7b72}.n-check{color:var(--hot2)}
 .leaflet-popup-content .n-ok{color:#5ad17a}.leaflet-popup-content .n-no{color:#ff7b72}.leaflet-popup-content .n-check{color:#ffb347}
+.mk.moving{outline:3px dashed #fff;outline-offset:4px}
+@media (prefers-reduced-motion:no-preference){.mk.moving{animation:pulse 1s ease-in-out infinite}@keyframes pulse{50%{transform:scale(1.25)}}}
+.pm{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pm button{min-height:40px}
+.nightbtn{min-height:40px;padding:6px 12px;border-radius:8px;border:0;background:#fff;color:#1b1f1c;font:600 15px Barlow,sans-serif;box-shadow:0 1px 5px #0006}
+.nightbtn.on{background:#5ad17a;color:#08130b}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:1000;font-weight:600;max-width:90vw}
 @media (prefers-reduced-motion:no-preference){button{transition:background .15s}}
 </style>
@@ -165,6 +170,7 @@ button:disabled{opacity:.35}
     <div class="row2"><label>Name <input type="text" id="pName"></label><label>When <input type="datetime-local" id="pWhen"></label></div>
     <div class="seg4" id="pMode"><button data-m="move">Move map</button><button data-m="stand">+ Stand</button><button data-m="truck">+ Truck</button><button data-m="note">+ Note</button></div>
     <div id="pmap" class="map"></div>
+    <p class="dim" style="margin:6px 0 0">Tap a pin to see its details. Press and hold a pin to move or delete it.</p>
     <div class="legend"><span><i class="sq" style="background:#5ab0c8"></i>Downwind of stand</span><span><i style="background:#e0524a"></i>Called recently</span><span><i style="background:#7d8a82"></i>Older stand</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public</span><span><i class="sq" style="background:#c38bff"></i>IHAP</span></div>
     <div class="seg plf"><button data-f="all">All public land</button><button data-f="night">Night-friendly only</button></div>
     <h3>Wind at your stands</h3>
@@ -184,8 +190,8 @@ button:disabled{opacity:.35}
 
 <section id="map" hidden>
   <h1>Map</h1>
-  <div class="legend"><span><i style="background:var(--bad)"></i>Killed</span><span><i style="background:var(--hot2)"></i>Seen</span><span><i style="background:#7d8a82"></i>None seen</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public hunting land</span><span><i class="sq" style="background:#c38bff"></i>IHAP walk-in</span></div>
   <div class="seg plf"><button data-f="all">All public land</button><button data-f="night">Night-friendly only</button></div>
+  <div class="legend"><span><i style="background:var(--bad)"></i>Killed</span><span><i style="background:var(--hot2)"></i>Seen</span><span><i style="background:#7d8a82"></i>None seen</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public hunting land</span><span><i class="sq" style="background:#c38bff"></i>IHAP walk-in</span></div>
   <p class="dim">Boundaries from the Iowa DNR. Solid outline: state wildlife, forestry and IHAP areas where state rules set no hours for coyotes. Dashed: county, Corps or parks-run land, so check local hours. Gray: state parks, preserves and federal refuges, closed at night. Tap an area for details. This is a guide, not the law: check posted rules and the DNR Hunting Atlas.</p>
   <div id="bigmap" class="map"></div>
 </section>
@@ -566,6 +572,9 @@ function addLayers(m,interactive){
   const Loc=L.Control.extend({onAdd(){const b=L.DomUtil.create('button','locbtn');b.type='button';b.title='Show my location';b.setAttribute('aria-label','Show my location');b.textContent='◎';
     L.DomEvent.disableClickPropagation(b);b.onclick=()=>{startWatch();if(me)m.setView([me.lat,me.lon],Math.max(m.getZoom(),15));else{centerNext=m;toast('Finding you…')}};return b}});
   new Loc({position:'bottomright'}).addTo(m);
+  const Night=L.Control.extend({onAdd(){const b=L.DomUtil.create('button','nightbtn');b.type='button';b.textContent='Night-friendly only';b.classList.toggle('on',plFilter()==='night');
+    L.DomEvent.disableClickPropagation(b);b.onclick=()=>setPLFilter(plFilter()==='night'?'all':'night');return b}});
+  new Night({position:'bottomleft'}).addTo(m);
 }
 /* ---------- public hunting land from the Iowa DNR, kept on the phone for use without signal ---------- */
 const PL_URL='https://programs.iowadnr.gov/geospatial/rest/services/Recreation/Recreation/MapServer/9/query?where=1%3D1&outFields=AREA_NAME,MANAGE,OWNER,Acres,County,NOTES&outSR=4326&maxAllowableOffset=0.00008&geometryPrecision=5&resultRecordCount=2000&f=geojson';
@@ -610,7 +619,9 @@ function nightRule(p,t=Date.now()){
 }
 const plFilter=()=>ls.get('plFilter')||'all';
 const plLayers=[];
-function refreshPL(){if(!PL)return;for(const o of plLayers){o.g.clearLayers();o.g.addLayer(plLayer(PL,o.i))}$$('.plf button').forEach(b=>b.classList.toggle('on',b.dataset.f===plFilter()))}
+function refreshPL(){$$('.plf button').forEach(b=>b.classList.toggle('on',b.dataset.f===plFilter()));$$('.nightbtn').forEach(b=>b.classList.toggle('on',plFilter()==='night'));
+  if(!PL)return;for(const o of plLayers){o.g.clearLayers();o.g.addLayer(plLayer(PL,o.i))}}
+function setPLFilter(f){ls.set('plFilter',f);refreshPL();toast(f==='night'?'Showing only areas where state rules allow coyote hunting at night.':'Showing all public land.')}
 function plLayer(fc,interactive){
   const when=plan?.when||Date.now(),night=plFilter()==='night';
   const shown=night?{type:'FeatureCollection',features:fc.features.filter(f=>nightRule(f.properties,when).k==='ok')}:fc;
@@ -813,13 +824,46 @@ function drawPlanMap(fit){
       L.marker([(A.lat+B.lat)/2,(A.lon+B.lon)/2],{interactive:false,icon:L.divIcon({className:'',html:`<div class="lgl">${esc(yd(dist(A.lat,A.lon,B.lat,B.lon)))}</div>`,iconSize:null})}).addTo(pG)}}
   let n=0;
   for(const p of plan.points){const num=p.kind==='stand'?++n:0;
-    const m=L.marker([p.lat,p.lon],{draggable:true,icon:iconFor(p,num),zIndexOffset:selPt===p.id?1000:0}).addTo(pG);
-    m.on('dragend',async()=>{const ll=m.getLatLng();p.lat=+ll.lat.toFixed(6);p.lon=+ll.lng.toFixed(6);p.wind=null;selPt=p.id;await placeChecks(p)});
-    m.on('click',()=>{selPt=p.id;renderPlan();const row=$(`[data-pt="${p.id}"]`);if(row)row.scrollIntoView({behavior:'smooth',block:'center'})})}
+    // pins are locked so panning can't move them; long-press opens Move / Delete / Details
+    const m=L.marker([p.lat,p.lon],{draggable:false,icon:iconFor(p,num),zIndexOffset:selPt===p.id?1000:0}).addTo(pG);pinMarks.set(p.id,m);
+    m.on('dragend',async()=>{const ll=m.getLatLng();p.lat=+ll.lat.toFixed(6);p.lon=+ll.lng.toFixed(6);p.wind=null;selPt=p.id;movingPt=null;await placeChecks(p);toast(`${p.name} moved.`)});
+    const el=m.getElement();longPress(el,()=>openPinMenu(p,m));
+    if(movingPt===p.id){m.dragging.enable();el.firstChild?.classList.add('moving')}
+    m.on('click',()=>{if(el._lp())return;selPt=p.id;renderPlan();const row=$(`[data-pt="${p.id}"]`);if(row)row.scrollIntoView({behavior:'smooth',block:'center'})})}
 }
+const pinMarks=new Map();let movingPt=null;
+function longPress(el,fn){
+  let t=null,x=0,y=0,fired=false,lastTouch=0;
+  const pt=e=>e.touches?e.touches[0]:e;
+  const start=e=>{if(!e.touches&&Date.now()-lastTouch<800)return;if(e.touches)lastTouch=Date.now();const q=pt(e);x=q.clientX;y=q.clientY;fired=false;clearTimeout(t);
+    t=setTimeout(()=>{fired=true;try{navigator.vibrate?.(25)}catch(_){}fn()},500)};
+  const move=e=>{const q=pt(e);if(Math.hypot(q.clientX-x,q.clientY-y)>10)clearTimeout(t)};
+  const end=e=>{if(e.touches!==undefined)lastTouch=Date.now();clearTimeout(t)};
+  el.addEventListener('touchstart',start,{passive:true});el.addEventListener('touchmove',move,{passive:true});
+  el.addEventListener('touchend',end);el.addEventListener('touchcancel',end);
+  el.addEventListener('mousedown',start);el.addEventListener('mousemove',move);el.addEventListener('mouseup',end);el.addEventListener('mouseleave',()=>clearTimeout(t));
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el._lp=()=>{const f=fired;fired=false;return f};
+}
+function openPinMenu(p,m){
+  selPt=p.id;
+  const k=p.kind==='stand'?'stand':p.kind==='truck'?'truck pin':'note';
+  L.popup({offset:[0,-14],closeButton:true,autoPan:true}).setLatLng(m.getLatLng())
+    .setContent(`<b>${esc(p.name)}</b><div class="pm"><button type="button" data-pm="move" data-id="${p.id}">Move</button><button type="button" data-pm="del" data-id="${p.id}" class="danger">Delete ${k}</button><button type="button" data-pm="info" data-id="${p.id}">Details</button></div>`)
+    .openOn(pmap);
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-pm]');if(!b||!plan)return;
+  const p=plan.points.find(x=>x.id===b.dataset.id);if(!p)return;
+  if(b.dataset.pm==='move'){pmap.closePopup();movingPt=p.id;const m=pinMarks.get(p.id);if(m){m.dragging.enable();m.getElement().firstChild?.classList.add('moving')}
+    toast('Drag the pin to its new spot.');return}
+  if(b.dataset.pm==='del'){if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to delete';return}
+    pmap.closePopup();plan.points=plan.points.filter(x=>x!==p);if(selPt===p.id)selPt=null;await savePlan(plan);renderPlan();toast(`${p.name} deleted.`);return}
+  if(b.dataset.pm==='info'){pmap.closePopup();renderPlan();const row=$(`[data-pt="${p.id}"]`);if(row)row.scrollIntoView({behavior:'smooth',block:'center'})}
+});
 function renderPlanList(){
   const el=$('#pList');if(!plan){el.innerHTML='';return}
-  if(!plan.points.length){el.innerHTML='<p class="dim">Pick + Stand, + Truck or + Note above, then tap the map to drop pins. Drag a pin to move it.</p>';$('#pTotals').textContent='';return}
+  if(!plan.points.length){el.innerHTML='<p class="dim">Pick + Stand, + Truck or + Note above, then tap the map to drop pins. Press and hold a pin to move or delete it.</p>';$('#pTotals').textContent='';return}
   const r=routePts(),stands=plan.points.filter(p=>p.kind==='stand');let n=0,total=0;
   for(let i=1;i<r.length;i++)total+=dist(r[i-1].lat,r[i-1].lon,r[i].lat,r[i].lon);
   const ok=stands.filter(p=>windStatus(p).k==='ok').length,bad=stands.filter(p=>windStatus(p).k==='bad').length;
@@ -891,7 +935,7 @@ async function startFromPoint(p){
 }
 
 /* planner events */
-$$('.plf button').forEach(b=>b.onclick=()=>{ls.set('plFilter',b.dataset.f);refreshPL();toast(b.dataset.f==='night'?'Showing only areas where state rules allow coyote hunting at night.':'Showing all public land.')});
+$$('.plf button').forEach(b=>b.onclick=()=>setPLFilter(b.dataset.f));
 $('#pNew').onclick=newPlan;$('#pNew2').onclick=newPlan;
 $('#pSel').onchange=e=>{plan=plans.find(p=>p.id===e.target.value)||plan;ls.set('curPlan',plan.id);selPt=null;renderPlan(true)};
 $('#pName').onchange=e=>{plan.name=e.target.value.trim()||plan.name;savePlan(plan);renderPlan()};
