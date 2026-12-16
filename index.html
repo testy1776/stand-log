@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1411">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stand Log">
+<title>Stand Log</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0e1411;--panel:#17201b;--line:#2a362f;--ink:#e9efe9;--dim:#93a399;--hot:#ff7a1a;--hot2:#ffb347;--cold:#5ab0c8;--bad:#e0524a}
+*{box-sizing:border-box;min-width:0}
+html.red{filter:grayscale(1) sepia(1) saturate(7) hue-rotate(-40deg) brightness(.65)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(76px + env(safe-area-inset-bottom)) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.num{font-family:"Barlow Condensed",system-ui,sans-serif;letter-spacing:.01em}
+h1{font-size:34px;line-height:1.05;margin:18px 0 4px}
+h2{font-size:24px;margin:22px 0 8px}
+h3{font-size:19px;margin:20px 0 8px;color:var(--hot2)}
+main{max-width:720px;margin:0 auto;padding:0 14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:8px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.big{width:100%;min-height:64px;font:700 24px "Barlow Condensed",sans-serif;background:var(--hot);color:#160b02;border:0}
+.hot{background:var(--hot);color:#160b02;border:0;font-weight:600}
+.ghost{background:transparent}
+.danger{color:var(--bad);border-color:var(--bad)}
+.dim{color:var(--dim);font-size:14px}
+.note{background:var(--panel);border-left:3px solid var(--cold);padding:10px 12px;border-radius:6px;margin:10px 0}
+.note.warn{border-color:var(--hot)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.top{position:sticky;top:0;z-index:500;background:var(--bg);display:flex;gap:10px;align-items:center;padding:10px 0;padding-top:max(10px,env(safe-area-inset-top))}
+.top .clock{flex:1;text-align:center;font:700 22px "Barlow Condensed",sans-serif}
+.map{height:min(46vh,380px);border-radius:12px;border:1px solid var(--line);background:#1b241f}
+#bigmap{height:calc(100vh - 170px);min-height:360px}
+.wx{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
+.wx div{background:var(--panel);border-radius:10px;padding:8px 10px}
+.wx b{display:block;font:700 22px/1.1 "Barlow Condensed",sans-serif}
+.wx span{color:var(--dim);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button,.seg button{min-height:44px}
+.chips button.on,.seg button.on{background:var(--hot);color:#160b02;border-color:var(--hot);font-weight:600}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dirs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:260px}
+.dirs button{min-height:52px;font-weight:600}
+.dirs .mid{visibility:hidden}
+.card{display:block;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
+.card .l1{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.card .l2{color:var(--dim);font-size:14px;margin-top:2px}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);margin-left:6px;color:var(--dim);vertical-align:2px}
+.tag.live{border-color:var(--hot);color:var(--hot)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.stats div{background:var(--panel);border-radius:10px;padding:8px;text-align:center}
+.stats b{display:block;font:700 30px/1 "Barlow Condensed",sans-serif;color:var(--hot2)}
+.stats span{font-size:12px;color:var(--dim)}
+.coy{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border-radius:10px;padding:6px 6px 6px 12px;margin:6px 0}
+.sheet{background:var(--panel);border:1px solid var(--hot);border-radius:12px;padding:12px;margin:10px 0}
+label{display:block;margin:8px 0;color:var(--dim);font-size:14px}
+input[type=datetime-local],input[type=number],textarea,select{display:block;width:100%;margin-top:4px;background:#0a0f0c;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:16px;color:var(--ink)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:900;display:grid;grid-template-columns:repeat(3,1fr);background:#0a0f0c;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;border-radius:0;background:none;min-height:60px;color:var(--dim);font:600 17px "Barlow Condensed",sans-serif}
+nav button.on{color:var(--hot)}
+.pin{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--hot);border:3px solid #fff;box-shadow:0 2px 6px #000a}
+.dot{width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px #000a}
+.leaflet-container{font:14px Barlow,sans-serif}
+.leaflet-top,.leaflet-bottom{z-index:450}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink)}
+.leaflet-popup-content button{min-height:36px;margin-top:6px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--dim);margin:8px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:1000;font-weight:600;max-width:90vw}
+@media (prefers-reduced-motion:no-preference){button{transition:background .15s}}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+  <h1>Stand log</h1>
+  <p class="dim">Night calling log. Location, weather and moon fill in on their own.</p>
+  <div id="live"></div>
+  <button id="newBtn" class="big">Start a stand</button>
+  <div class="stats" id="stats"></div>
+  <h2>Stands</h2>
+  <div id="list"></div>
+</section>
+
+<section id="stand" hidden>
+  <div class="top"><button id="back" class="ghost">‹ Log</button><span class="clock" id="clock"></span><button id="endBtn" class="hot">End stand</button></div>
+  <div id="smap" class="map"></div>
+  <div class="row"><button id="relocate">Use my GPS</button><span id="gpsMsg" class="dim">Tap the map or drag the pin to fix your spot.</span></div>
+  <div id="wx" class="wx"></div>
+
+  <h3>Land</h3>
+  <div class="seg" id="land"><button data-v="private">Private</button><button data-v="public">Public</button></div>
+  <div id="areaNote" class="note"></div>
+  <div id="pressBox"><h3>Sign of other hunters</h3><div class="chips" id="press"></div></div>
+
+  <h3>Calls used</h3>
+  <div class="chips" id="calls"></div>
+  <h3>Setup</h3>
+  <div class="chips" id="extras"></div>
+
+  <h3>Coyotes</h3>
+  <div id="coys"></div>
+  <button id="addCoy" class="big">+ Coyote</button>
+  <div id="coyForm" class="sheet" hidden>
+    <div class="dim">Came from</div>
+    <div class="dirs" id="cDir"></div>
+    <h3>What it did</h3><div class="chips" id="cBeh"></div>
+    <h3>Result</h3><div class="chips" id="cRes"></div>
+    <label>Minutes into stand <input type="number" id="cMin" inputmode="numeric" min="0"></label>
+    <div class="row"><button id="cSave" class="hot">Save coyote</button><button id="cCancel" class="ghost">Cancel</button></div>
+  </div>
+
+  <h3>Times</h3>
+  <label>Start <input type="datetime-local" id="tStart"></label>
+  <label>End <input type="datetime-local" id="tEnd"></label>
+  <h3>Notes</h3>
+  <textarea id="notes" rows="3" placeholder="Anything worth remembering"></textarea>
+  <div class="row" style="margin:24px 0"><button id="refetch">Refresh weather</button><button id="delBtn" class="ghost danger">Delete stand</button></div>
+</section>
+
+<section id="map" hidden>
+  <h1>Map</h1>
+  <div class="legend"><span><i style="background:var(--bad)"></i>Killed</span><span><i style="background:var(--hot2)"></i>Seen</span><span><i style="background:#7d8a82"></i>None seen</span></div>
+  <div id="bigmap" class="map"></div>
+</section>
+
+<section id="more" hidden>
+  <h1>Data</h1>
+  <p class="dim">Your stands are saved on this phone only. Back them up now and then, and send the backup file to Claude when you want it analyzed.</p>
+  <div class="row"><button id="expJson" class="hot">Back up (JSON)</button><button id="expCsv">Spreadsheet (CSV)</button></div>
+  <label>Restore or merge a backup <input type="file" id="imp" accept="application/json,.json"></label>
+  <h2>Night mode</h2>
+  <div class="row"><button id="redBtn">Red screen</button><span class="dim">Dims everything to red to save your night vision.</span></div>
+  <h2>About the data</h2>
+  <p class="dim">Weather: Open-Meteo, hourly model data for the pin location. Moon and sunset: calculated on the phone. Satellite map: Esri World Imagery. Map tiles you've viewed are kept for use without signal.</p>
+  <p class="dim" id="storeMsg"></p>
+</section>
+</main>
+
+<nav><button data-v="home" class="on">Log</button><button data-v="map">Map</button><button data-v="more">Data</button></nav>
+<div id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/suncalc/1.9.0/suncalc.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CALLS=['Rabbit distress','Jackrabbit distress','Bird distress','Fawn distress','Pup distress','Lone howl','Challenge howl','Female invite','Ki-yi','Barks','Hand call'];
+const EXTRAS=['Decoy','Howls answered','Snow on ground','Wind in face','Crosswind'];
+const PRESS=['Trucks at access','Fresh boot tracks','Shots heard','Other calling heard','Nothing seen'];
+const BEHAV=['Came in hard','Came in slow','Hung up','Circled downwind','Howled back','Spooked'];
+const RESULT=['Killed','Missed','No shot'];
+const DIRS=['NW','N','NE','W','','E','SW','S','SE'];
+const CARD=['N','NE','E','SE','S','SW','W','NW'];
+const IOWA=[42.03,-93.47];
+const NEAR_M=805, NEAR_DAYS=30;
+
+/* ---------- storage ---------- */
+let db, hunts=[];
+const dbOpen=()=>new Promise((res,rej)=>{const r=indexedDB.open('standlog',1);r.onupgradeneeded=()=>r.result.createObjectStore('hunts',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const store=m=>db.transaction('hunts',m).objectStore('hunts');
+const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const loadAll=async()=>{hunts=(await req(store('readonly').getAll())).sort((a,b)=>b.start-a.start)};
+async function save(h){h.updated=Date.now();await req(store('readwrite').put(h));const i=hunts.findIndex(x=>x.id===h.id);if(i<0)hunts.unshift(h);else hunts[i]=h;hunts.sort((a,b)=>b.start-a.start)}
+async function remove(id){await req(store('readwrite').delete(id));hunts=hunts.filter(h=>h.id!==id)}
+
+/* ---------- helpers ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const dtLocal=t=>{if(!t)return'';const d=new Date(t);return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const fromLocal=v=>v?new Date(v).getTime():null;
+const fmtDate=t=>new Date(t).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const fmtTime=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+const card=deg=>deg==null?'':CARD[Math.round(deg/45)%8];
+const dist=(a,b,c,d)=>{const R=6371e3,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.sin(x/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const phaseName=p=>p<.03||p>.97?'New moon':p<.22?'Waxing crescent':p<.28?'First quarter':p<.47?'Waxing gibbous':p<.53?'Full moon':p<.72?'Waning gibbous':p<.78?'Last quarter':'Waning crescent';
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?`${m} min`:`${Math.floor(m/60)}h ${pad(m%60)}m`};
+function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ---------- weather and moon ---------- */
+async function getWx(lat,lon,t){
+  const d=new Date(t),p=new Date(t-864e5);
+  const old=Date.now()-t>80*864e5;
+  const base=old?'https://historical-forecast-api.open-meteo.com/v1/forecast':'https://api.open-meteo.com/v1/forecast';
+  const u=`${base}?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,pressure_msl,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,snowfall,snow_depth,visibility&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timeformat=unixtime&timezone=auto&start_date=${ymd(p)}&end_date=${ymd(d)}`;
+  const r=await fetch(u);if(!r.ok)throw Error('Weather service said '+r.status);
+  const H=(await r.json()).hourly, s=t/1000; // with inch units, snow_depth and visibility come back in feet
+  let i=0;H.time.forEach((x,k)=>{if(Math.abs(x-s)<Math.abs(H.time[i]-s))i=k});
+  const v=k=>H[k]?.[i]??null, hp=x=>x==null?null:+(x*0.02953).toFixed(2);
+  const p0=H.pressure_msl[i], p3=H.pressure_msl[Math.max(0,i-3)], p12=H.pressure_msl[Math.max(0,i-12)];
+  const snow24=H.snowfall.slice(Math.max(0,i-23),i+1).reduce((a,b)=>a+(b||0),0);
+  return {temp:v('temperature_2m'),feels:v('apparent_temperature'),rh:v('relative_humidity_2m'),cloud:v('cloud_cover'),
+    wind:v('wind_speed_10m'),gust:v('wind_gusts_10m'),wdir:v('wind_direction_10m'),precip:v('precipitation'),
+    snowDepthIn:v('snow_depth')==null?null:+(v('snow_depth')*12).toFixed(1),snow24In:+snow24.toFixed(1),
+    visMi:v('visibility')==null?null:+(v('visibility')/5280).toFixed(1),
+    presInHg:hp(p0),pres3h:hp(p0-p3),pres12h:hp(p0-p12),hourOf:H.time[i]*1000,src:'Open-Meteo',fetched:Date.now()};
+}
+function astro(lat,lon,t){
+  const d=new Date(t),il=SunCalc.getMoonIllumination(d),mp=SunCalc.getMoonPosition(d,lat,lon);
+  const sets=[-1,0,1].map(k=>SunCalc.getTimes(new Date(t+k*864e5),lat,lon).sunset.getTime()).filter(x=>!isNaN(x));
+  const ss=sets.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a);
+  return {illum:Math.round(il.fraction*100),phase:+il.phase.toFixed(3),phaseName:phaseName(il.phase),moonUp:mp.altitude>0,
+    moonAlt:Math.round(mp.altitude*180/Math.PI),minFromSunset:Math.round((t-ss)/60000)};
+}
+const trendWord=x=>x==null?'':x>=0.03?'rising':x<=-0.03?'falling':'steady';
+const trendArrow=x=>x==null?'':x>=0.03?'↑':x<=-0.03?'↓':'→';
+
+/* ---------- stand form ---------- */
+let cur=null, smap, spin, coyDraft=null, wxTimer;
+function newHunt(){
+  const last=hunts.find(h=>h.lat!=null);
+  return {id:uid(),start:Date.now(),end:null,lat:null,lon:null,acc:null,pinMoved:false,land:last?.land||'private',
+    calls:[],extras:[],press:[],coyotes:[],notes:'',wx:null,astro:null,created:Date.now()};
+}
+function nearby(h){
+  if(h.lat==null)return[];
+  return hunts.filter(o=>o.id!==h.id&&o.lat!=null&&o.start<h.start&&h.start-o.start<NEAR_DAYS*864e5&&dist(h.lat,h.lon,o.lat,o.lon)<NEAR_M);
+}
+function chips(el,list,arr,onChange){
+  el.innerHTML=list.map(x=>`<button type="button" class="${arr.includes(x)?'on':''}">${esc(x)}</button>`).join('');
+  el.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{const x=list[i],k=arr.indexOf(x);k<0?arr.push(x):arr.splice(k,1);b.classList.toggle('on',k<0);onChange&&onChange()});
+}
+function single(el,list,getV,setV){
+  el.innerHTML=list.map(x=>`<button type="button" class="${getV()===x?'on':''}">${esc(x)}</button>`).join('');
+  el.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{setV(list[i]);el.querySelectorAll('button').forEach((c,j)=>c.classList.toggle('on',j===i))});
+}
+const persist=()=>cur&&save(cur);
+
+function openStand(h){
+  cur=h;show('stand');
+  if(!smap){
+    smap=L.map('smap',{zoomControl:true,attributionControl:true});
+    addLayers(smap);
+    spin=L.marker(IOWA,{draggable:true,icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[26,26],iconAnchor:[13,30]})}).addTo(smap);
+    spin.on('dragend',()=>movePin(spin.getLatLng()));
+    smap.on('click',e=>movePin(e.latlng));
+  }
+  setTimeout(()=>smap.invalidateSize(),50);
+  if(h.lat!=null){smap.setView([h.lat,h.lon],16);spin.setLatLng([h.lat,h.lon])}
+  else{const l=hunts.find(x=>x.lat!=null);smap.setView(l?[l.lat,l.lon]:IOWA,l?13:7);spin.setLatLng(l?[l.lat,l.lon]:IOWA)}
+  single($('#land'),['private','public'],()=>cur.land,v=>{cur.land=v;persist();renderArea()});
+  $$('#land button').forEach((b,i)=>b.textContent=['Private','Public'][i]);
+  chips($('#press'),PRESS,cur.press,persist);
+  chips($('#calls'),CALLS,cur.calls,persist);
+  chips($('#extras'),EXTRAS,cur.extras,persist);
+  $('#notes').value=cur.notes||'';
+  $('#tStart').value=dtLocal(cur.start);$('#tEnd').value=dtLocal(cur.end);
+  $('#coyForm').hidden=true;coyDraft=null;
+  $('#delBtn').textContent='Delete stand';$('#delBtn').dataset.armed='';
+  $('#gpsMsg').textContent=h.lat==null?'Tap the map or drag the pin to fix your spot.':h.pinMoved?'Pin set by hand. Drag it to adjust.':'Drag the pin if this spot is off.';
+  renderCoys();renderWx();renderArea();tick();
+}
+function movePin(ll){
+  cur.lat=+ll.lat.toFixed(6);cur.lon=+ll.lng.toFixed(6);cur.pinMoved=true;spin.setLatLng(ll);
+  $('#gpsMsg').textContent='Pin set by hand.';
+  cur.astro=astro(cur.lat,cur.lon,cur.start);persist();renderArea();renderWx();
+  clearTimeout(wxTimer);wxTimer=setTimeout(()=>fillWx(cur),700);
+}
+function locate(){
+  if(!navigator.geolocation){$('#gpsMsg').textContent='No GPS on this device. Tap the map to place your stand.';return}
+  $('#gpsMsg').textContent='Getting GPS…';
+  const h=cur;
+  navigator.geolocation.getCurrentPosition(p=>{
+    if(cur!==h)return;
+    h.lat=+p.coords.latitude.toFixed(6);h.lon=+p.coords.longitude.toFixed(6);h.acc=Math.round(p.coords.accuracy);h.pinMoved=false;
+    spin.setLatLng([h.lat,h.lon]);smap.setView([h.lat,h.lon],16);
+    $('#gpsMsg').textContent=`GPS fix, about ${Math.round(h.acc*3.28)} ft. Drag the pin if it's off.`;
+    h.astro=astro(h.lat,h.lon,h.start);persist();renderArea();renderWx();fillWx(h);
+  },e=>{$('#gpsMsg').textContent=(e.code===1?'Location permission is off.':'No GPS fix yet.')+' Tap the map to place your stand.'},{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+}
+async function fillWx(h,quiet){
+  if(h.lat==null)return;
+  h.astro=astro(h.lat,h.lon,h.start);
+  try{h.wx=await getWx(h.lat,h.lon,h.start);await save(h);if(cur===h)renderWx()}
+  catch(e){if(!quiet&&cur===h){renderWx('No signal for weather yet. It will fill in next time the app is online.')}}
+}
+function renderWx(msg){
+  const w=cur.wx,a=cur.astro,el=$('#wx');
+  if(!w&&!a){el.innerHTML=`<div style="grid-column:1/-1"><span>${esc(msg||'Weather and moon fill in once your spot is set.')}</span></div>`;return}
+  const t=[];
+  if(w){
+    t.push([`${Math.round(w.temp)}°F`,`Feels ${Math.round(w.feels)}°, humidity ${w.rh}%`]);
+    t.push([`${Math.round(w.wind)} mph ${card(w.wdir)}`,`From ${card(w.wdir)} (${w.wdir}°), gusts ${Math.round(w.gust)}`]);
+    t.push([`${w.presInHg} ${trendArrow(w.pres3h)}`,`inHg, ${trendWord(w.pres3h)} ${w.pres3h>0?'+':''}${w.pres3h} in 3 h`]);
+    t.push([`${w.cloud}%`,'Cloud cover']);
+    t.push([`${w.snowDepthIn??0}"`,`Snow on ground, ${w.snow24In}" new in 24 h`]);
+    if(w.precip)t.push([`${w.precip}"`,'Precip this hour']);
+  }
+  if(a){
+    t.push([`${a.illum}%`,`${a.phaseName}, ${a.moonUp?'moon up':'moon down'}`]);
+    t.push([a.minFromSunset>=0?`+${dur(a.minFromSunset*60000)}`:`−${dur(-a.minFromSunset*60000)}`,a.minFromSunset>=0?'After sunset':'Before sunset']);
+  }
+  el.innerHTML=t.map(([b,s])=>`<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('')+(msg?`<div style="grid-column:1/-1"><span>${esc(msg)}</span></div>`:'')+(!w&&!msg?`<div style="grid-column:1/-1"><span>Getting weather…</span></div>`:'');
+}
+function renderArea(){
+  const n=nearby(cur),el=$('#areaNote'),pub=cur.land==='public';
+  $('#pressBox').hidden=!pub;el.classList.toggle('warn',pub||n.length>=2);
+  let s;
+  if(cur.lat==null)s='Set your spot to see how often you have hunted near here.';
+  else if(!n.length)s=`No other stands within ½ mile in the ${NEAR_DAYS} days before this one.`;
+  else{const last=n[0],days=Math.round((cur.start-last.start)/864e5);
+    s=`${n.length} other stand${n.length>1?'s':''} within ½ mile in the ${NEAR_DAYS} days before this one. Last was ${fmtDate(last.start)}${days?`, ${days} day${days>1?'s':''} earlier`:', same day'}.`;
+    if(n.length>=2)s+=' Coyotes here may be getting call-shy.'}
+  if(pub)s+=' Public land: others may have called here without you knowing. Note any sign below.';
+  el.textContent=s;
+}
+function renderCoys(){
+  $('#coys').innerHTML=cur.coyotes.length?cur.coyotes.map((c,i)=>`<div class="coy"><span>${c.min!=null?esc(c.min)+' min · ':''}${c.from?'from '+esc(c.from):'direction ?'}${c.behavior.length?' · '+esc(c.behavior.join(', ')):''} · <b>${esc(c.result)}</b></span><button type="button" class="ghost" data-i="${i}" aria-label="Remove">✕</button></div>`).join(''):'<p class="dim">None yet.</p>';
+  $$('#coys button').forEach(b=>b.onclick=()=>{cur.coyotes.splice(+b.dataset.i,1);persist();renderCoys()});
+}
+function openCoy(){
+  coyDraft={from:null,behavior:[],result:'No shot',min:Math.max(0,Math.round(((cur.end||Date.now())-cur.start)/60000))};
+  $('#cDir').innerHTML=DIRS.map(d=>`<button type="button" class="${d?'':'mid'}" data-d="${d}">${d}</button>`).join('');
+  $$('#cDir button').forEach(b=>b.onclick=()=>{coyDraft.from=b.dataset.d;$$('#cDir button').forEach(c=>c.classList.toggle('on',c===b))});
+  chips($('#cBeh'),BEHAV,coyDraft.behavior);
+  single($('#cRes'),RESULT,()=>coyDraft.result,v=>coyDraft.result=v);
+  $('#cMin').value=coyDraft.min;$('#coyForm').hidden=false;$('#addCoy').hidden=true;
+  $('#coyForm').scrollIntoView({block:'nearest'});
+}
+function closeCoy(){$('#coyForm').hidden=true;$('#addCoy').hidden=false;coyDraft=null}
+function tick(){
+  if(!cur||$('#stand').hidden)return;
+  $('#clock').textContent=cur.end?`${fmtDate(cur.start)} · ${dur(cur.end-cur.start)}`:`On stand ${dur(Date.now()-cur.start)}`;
+  $('#endBtn').hidden=!!cur.end;
+}
+setInterval(tick,15000);
+
+/* ---------- maps ---------- */
+function addLayers(m){
+  const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'});
+  const lab=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});
+  const roads=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});
+  const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+  const satG=L.layerGroup([sat,roads,lab]).addTo(m);
+  L.control.layers({'Satellite':satG,'Street':osm},null,{position:'topright'}).addTo(m);
+  m.attributionControl.setPrefix('Leaflet');
+}
+let bmap,bgroup;
+function drawMap(){
+  if(!bmap){bmap=L.map('bigmap');addLayers(bmap);bgroup=L.featureGroup().addTo(bmap)}
+  setTimeout(()=>{bmap.invalidateSize();
+    bgroup.clearLayers();
+    const pts=hunts.filter(h=>h.lat!=null);
+    pts.forEach(h=>{const k=h.coyotes.some(c=>c.result==='Killed'),s=h.coyotes.length;
+      const col=k?'var(--bad)':s?'var(--hot2)':'#7d8a82';
+      const mk=L.marker([h.lat,h.lon],{icon:L.divIcon({className:'',html:`<div class="dot" style="background:${col}"></div>`,iconSize:[16,16],iconAnchor:[8,8]})});
+      mk.bindPopup(`<b>${esc(fmtDate(h.start))}, ${esc(fmtTime(h.start))}</b><br>${esc(h.land==='public'?'Public':'Private')} · ${s} seen${k?', '+h.coyotes.filter(c=>c.result==='Killed').length+' killed':''}${h.wx?`<br>${Math.round(h.wx.temp)}°F, ${Math.round(h.wx.wind)} mph ${card(h.wx.wdir)}`:''}${h.astro?`<br>Moon ${h.astro.illum}%`:''}<br><button type="button" data-open="${esc(h.id)}">Open stand</button>`);
+      bgroup.addLayer(mk)});
+    if(pts.length)bmap.fitBounds(bgroup.getBounds().pad(.2),{maxZoom:15});else bmap.setView(IOWA,7);
+  },50);
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-open]');if(b){const h=hunts.find(x=>x.id===b.dataset.open);if(h)openStand(h)}});
+
+/* ---------- home ---------- */
+function renderHome(){
+  const live=hunts.filter(h=>!h.end);
+  $('#live').innerHTML=live.map(h=>`<button type="button" class="card" data-open="${esc(h.id)}" style="border-color:var(--hot)"><div class="l1"><span>On stand now<span class="tag live">live</span></span><span>${esc(dur(Date.now()-h.start))}</span></div><div class="l2">Started ${esc(fmtTime(h.start))}. Tap to keep logging.</div></button>`).join('');
+  const done=hunts.filter(h=>h.end),seen=done.reduce((a,h)=>a+h.coyotes.length,0),kill=done.reduce((a,h)=>a+h.coyotes.filter(c=>c.result==='Killed').length,0),resp=done.filter(h=>h.coyotes.length).length;
+  $('#stats').innerHTML=[[done.length,'Stands'],[seen,'Coyotes seen'],[kill,'Killed'],[done.length?Math.round(resp/done.length*100)+'%':'–','Stands with a response']].map(([b,s])=>`<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  $('#list').innerHTML=done.length?done.map(h=>{const k=h.coyotes.filter(c=>c.result==='Killed').length;
+    return `<button type="button" class="card" data-open="${esc(h.id)}"><div class="l1"><span>${esc(fmtDate(h.start))}, ${esc(fmtTime(h.start))}<span class="tag">${h.land==='public'?'Public':'Private'}</span></span><span>${h.coyotes.length?`${h.coyotes.length} seen${k?`, ${k} killed`:''}`:'None'}</span></div><div class="l2">${esc(dur(h.end-h.start))}${h.wx?` · ${Math.round(h.wx.temp)}°F · ${Math.round(h.wx.wind)} mph ${card(h.wx.wdir)} · ${h.wx.presInHg} ${trendArrow(h.wx.pres3h)}`:' · weather pending'}${h.astro?` · moon ${h.astro.illum}%`:''}${h.calls.length?` · ${esc(h.calls.slice(0,2).join(', '))}${h.calls.length>2?'…':''}`:''}</div></button>`}).join(''):'<p class="dim">No stands yet. Tap Start a stand when you sit down.</p>';
+}
+
+/* ---------- navigation ---------- */
+function show(v){
+  $$('main>section').forEach(s=>s.hidden=s.id!==v);
+  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v||(v==='stand'&&b.dataset.v==='home')));
+  if(v==='home')renderHome();if(v==='map')drawMap();
+  scrollTo(0,0);
+}
+$$('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.v!=='stand')cur=null;show(b.dataset.v)});
+
+/* ---------- events ---------- */
+$('#newBtn').onclick=async()=>{const h=newHunt();await save(h);openStand(h);locate()};
+$('#back').onclick=()=>{cur=null;show('home')};
+$('#relocate').onclick=locate;
+$('#refetch').onclick=()=>{if(cur.lat==null)return toast('Set your spot first.');toast('Refreshing weather…');fillWx(cur)};
+$('#endBtn').onclick=async()=>{cur.end=Date.now();$('#tEnd').value=dtLocal(cur.end);await persist();tick();toast('Stand saved.');cur=null;show('home')};
+$('#addCoy').onclick=openCoy;
+$('#cCancel').onclick=closeCoy;
+$('#cSave').onclick=()=>{const m=parseInt($('#cMin').value,10);coyDraft.min=isNaN(m)?null:m;cur.coyotes.push(coyDraft);persist();renderCoys();closeCoy();toast('Coyote logged.')};
+$('#notes').oninput=()=>{cur.notes=$('#notes').value;clearTimeout(persist.t);persist.t=setTimeout(persist,400)};
+$('#tStart').onchange=()=>{const t=fromLocal($('#tStart').value);if(!t)return;cur.start=t;if(cur.lat!=null){cur.astro=astro(cur.lat,cur.lon,t);fillWx(cur)}persist();renderWx();renderArea();tick()};
+$('#tEnd').onchange=()=>{cur.end=fromLocal($('#tEnd').value);persist();tick()};
+$('#delBtn').onclick=async e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete stand'},4000);return}
+  await remove(cur.id);cur=null;toast('Stand deleted.');show('home')};
+
+/* ---------- export / import ---------- */
+async function giveFile(name,text,type){
+  const blob=new Blob([text],{type});
+  try{const f=new File([blob],name,{type});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}
+  catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+$('#expJson').onclick=()=>giveFile(`stand-log-${ymd(new Date())}.json`,JSON.stringify({app:'stand-log',version:1,exported:new Date().toISOString(),hunts},null,1),'application/json');
+$('#expCsv').onclick=()=>{
+  const cols=['start','end','sit_min','lat','lon','gps_acc_m','pin_moved','land','temp_f','feels_f','humidity','wind_mph','gust_mph','wind_from','wind_deg','pressure_inhg','pressure_3h','pressure_12h','cloud_pct','snow_depth_in','snow_24h_in','precip_in','moon_illum','moon_phase','moon_up','min_from_sunset','calls','setup','other_hunter_sign','coyotes_seen','coyotes_killed','coyote_detail','notes'];
+  const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
+  const rows=hunts.map(h=>{const w=h.wx||{},a=h.astro||{};return [new Date(h.start).toLocaleString(),h.end?new Date(h.end).toLocaleString():'',h.end?Math.round((h.end-h.start)/60000):'',h.lat,h.lon,h.acc,h.pinMoved,h.land,w.temp,w.feels,w.rh,w.wind,w.gust,card(w.wdir),w.wdir,w.presInHg,w.pres3h,w.pres12h,w.cloud,w.snowDepthIn,w.snow24In,w.precip,a.illum,a.phaseName,a.moonUp,a.minFromSunset,h.calls.join('; '),h.extras.join('; '),h.press.join('; '),h.coyotes.length,h.coyotes.filter(c=>c.result==='Killed').length,h.coyotes.map(c=>`${c.min??'?'}m ${c.from||'?'} ${c.behavior.join('/')} ${c.result}`).join('; '),h.notes].map(q).join(',')});
+  giveFile(`stand-log-${ymd(new Date())}.csv`,[cols.join(','),...rows].join('\n'),'text/csv');
+};
+$('#imp').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const j=JSON.parse(await f.text()),list=Array.isArray(j)?j:j.hunts;if(!Array.isArray(list))throw 0;
+    let n=0;for(const h of list){if(!h||!h.id||typeof h.start!=='number')continue;const o=hunts.find(x=>x.id===h.id);if(!o||(h.updated||0)>(o.updated||0)){h.calls=h.calls||[];h.extras=h.extras||[];h.press=h.press||[];h.coyotes=h.coyotes||[];await req(store('readwrite').put(h));n++}}
+    await loadAll();toast(`${n} stand${n===1?'':'s'} restored.`);
+  }catch(x){toast('That file is not a Stand Log backup.')}
+  e.target.value='';
+};
+$('#redBtn').onclick=()=>{const on=document.documentElement.classList.toggle('red');try{localStorage.setItem('red',on?'1':'')}catch(e){}};
+try{if(localStorage.getItem('red'))document.documentElement.classList.add('red')}catch(e){}
+
+/* ---------- start ---------- */
+async function backfill(){
+  if(!navigator.onLine)return;
+  for(const h of hunts.filter(h=>h.lat!=null&&!h.wx))await fillWx(h,true);
+  if(!$('#home').hidden)renderHome();
+}
+(async()=>{
+  try{db=await dbOpen();await loadAll()}catch(e){$('#list').innerHTML='<p class="note warn">This browser blocked storage, so stands cannot be saved. Open the app in Safari or Chrome, not a private tab.</p>';return}
+  renderHome();
+  try{if(navigator.storage?.persist){const ok=await navigator.storage.persist();$('#storeMsg').textContent=ok?'This phone has agreed to keep your log stored.':'Tip: add this app to your home screen so the phone keeps your log stored.'}}catch(e){}
+  backfill();
+  addEventListener('online',backfill);
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+}
+</script>
+</body>
+</html>
