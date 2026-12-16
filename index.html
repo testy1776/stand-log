@@ -82,6 +82,7 @@ nav button.on{color:var(--hot)}
 table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
 .days th,.days td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}.days th{color:var(--dim);font-weight:600;font-size:13px}
 #pmap{height:min(58vh,520px)}
+#pBest.on{border-color:#5ad17a;color:#5ad17a}
 .row select{width:auto;flex:1;margin:0}#pmap.dropping{outline:2px solid var(--hot);outline-offset:-2px;cursor:crosshair}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .seg4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.seg4 button{padding:6px 4px;font-weight:600}
@@ -169,7 +170,7 @@ button:disabled{opacity:.35}
     <h3>The night</h3>
     <div id="pWx" class="wx"></div>
     <h3>Route</h3>
-    <div class="row"><button id="pBest">Best order</button><button id="pRefresh">Refresh forecast</button><span class="dim" id="pTotals"></span></div>
+    <div class="row"><button id="pBest">Auto order: on</button><button id="pRefresh">Refresh forecast</button><span class="dim" id="pTotals"></span></div>
     <div id="pList"></div>
     <h3>Recent-stand alert</h3>
     <div class="row2"><label>Warn within <select id="aMi"><option value="0.5">½ mile</option><option value="1">1 mile</option><option value="1.5">1½ miles</option><option value="2">2 miles</option></select></label>
@@ -824,13 +825,32 @@ function renderPlanList(){
         <button type="button" data-up="${p.id}" aria-label="Move up"${i?'':' disabled'}>↑</button><button type="button" data-down="${p.id}" aria-label="Move down"${i<plan.points.length-1?'':' disabled'}>↓</button>
         <button type="button" class="ghost danger" data-del="${p.id}" aria-label="Remove">✕</button></div></div>`}).join('');
 }
+// Orders the route so each hop goes to a nearby pin and the total walk is as short as possible:
+// start at the truck (or the first pin), take the nearest pin each time, then untangle crossings (2-opt).
+function autoOrder(pl){
+  if(!pl||pl.autoOrder===false)return false;
+  const notes=pl.points.filter(p=>p.kind==='note'),skip=pl.points.filter(p=>p.kind!=='note'&&skipped(p)),pts=pl.points.filter(p=>p.kind!=='note'&&!skipped(p));
+  if(pts.length>2){
+    const start=pts.find(p=>p.kind==='truck')||pts[0],rest=pts.filter(p=>p!==start),a=[start];let c=start;
+    while(rest.length){let bi=0,bd=Infinity;rest.forEach((p,i)=>{const d=dist(c.lat,c.lon,p.lat,p.lon);if(d<bd){bd=d;bi=i}});c=rest.splice(bi,1)[0];a.push(c)}
+    const D=(x,y)=>x&&y?dist(x.lat,x.lon,y.lat,y.lon):0;let better=true,guard=0;
+    while(better&&guard++<50){better=false;
+      for(let i=1;i<a.length-1;i++)for(let k=i+1;k<a.length;k++){
+        if(D(a[i-1],a[k])+D(a[i],a[k+1])+1<D(a[i-1],a[i])+D(a[k],a[k+1])){a.splice(i,k-i+1,...a.slice(i,k+1).reverse());better=true}}}
+    pts.splice(0,pts.length,...a);
+  }
+  const next=[...pts,...skip,...notes],changed=next.some((p,i)=>p!==pl.points[i]);
+  if(changed)pl.points=next;return changed;
+}
 function renderPlan(fit){
+  if(autoOrder(plan))savePlan(plan);
   $('#pSel').innerHTML=plans.length?plans.map(p=>`<option value="${esc(p.id)}"${p===plan?' selected':''}>${esc(p.name)} · ${esc(fmtDate(p.when))}</option>`).join(''):'<option>No plans yet</option>';
   $('#pEdit').hidden=!plan;$('#pEmpty').hidden=!!plan;
   if(plan){$('#pName').value=plan.name;$('#pWhen').value=dtLocal(plan.when);
     $$('#pMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===pmode));
     $$('#pSrc button').forEach(b=>b.classList.toggle('on',b.dataset.s===(plan.windSrc||'plan')));
     $('#pWindOnly').classList.toggle('on',!!plan.windOnly);
+    $('#pBest').textContent=`Auto order: ${plan.autoOrder===false?'off':'on'}`;$('#pBest').classList.toggle('on',plan.autoOrder!==false);
     $('#pWindMsg').textContent=plan.windSrc==='now'?'Showing the wind right now at each stand.':`Showing the forecast wind at each stand for ${fmtTime(plan.when)}.`;
     const a=alertCfg();$('#aMi').value=a.mi;$('#aDays').value=a.days}
   $('#pmap').classList.toggle('dropping',pmode!=='move');
@@ -854,11 +874,8 @@ $('#pWhen').onchange=e=>{const t=fromLocal(e.target.value);if(!t)return;plan.whe
 $$('#pMode button').forEach(b=>b.onclick=()=>{pmode=b.dataset.m;renderPlan();if(pmode!=='move')toast(`Tap the map to drop a ${PKIND[pmode].toLowerCase()}.`)});
 $$('#pSrc button').forEach(b=>b.onclick=()=>{plan.windSrc=b.dataset.s;for(const p of plan.points)p.wind=null;savePlan(plan);renderPlan()});
 $('#pWindOnly').onclick=()=>{plan.windOnly=!plan.windOnly;savePlan(plan);renderPlan()};
-$('#pBest').onclick=()=>{
-  const pts=plan.points.filter(p=>p.kind!=='note'),notes=plan.points.filter(p=>p.kind==='note');if(pts.length<3)return toast('Add at least 3 pins first.');
-  const start=pts.find(p=>p.kind==='truck')||pts[0],rest=pts.filter(p=>p!==start),out=[start];let c=start;
-  while(rest.length){let bi=0,bd=Infinity;rest.forEach((p,i)=>{const d=dist(c.lat,c.lon,p.lat,p.lon);if(d<bd){bd=d;bi=i}});c=rest.splice(bi,1)[0];out.push(c)}
-  plan.points=[...out,...notes];savePlan(plan);renderPlan();toast('Ordered by shortest hops from '+start.name+'.')};
+$('#pBest').onclick=()=>{plan.autoOrder=plan.autoOrder===false;savePlan(plan);renderPlan();
+  toast(plan.autoOrder!==false?'Auto order on: the route always takes the shortest path from your truck.':'Auto order off: use the arrows to set the order yourself.')};
 $('#pRefresh').onclick=()=>{if(!navigator.onLine)return toast('No signal right now.');loadPlanFc(true);loadWinds(true);toast('Refreshing forecast and wind…')};
 $('#pDel').onclick=async e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to delete plan';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete plan'},4000);return}
   b.dataset.armed='';b.textContent='Delete plan';await removePlan(plan.id);plan=plans[0]||null;ls.set('curPlan',plan?.id||null);renderPlan(true)};
@@ -867,6 +884,7 @@ $('#pList').addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t||!plan)return;const id=t.dataset.start||t.dataset.up||t.dataset.down||t.dataset.del||t.closest('[data-gw]')?.dataset.gw;
   const i=plan.points.findIndex(p=>p.id===id),p=plan.points[i];if(!p)return;
   if(t.dataset.start)return startFromPoint(p);
+  if((t.dataset.up||t.dataset.down)&&plan.autoOrder!==false){plan.autoOrder=false;toast('Auto order turned off so your order sticks. Tap Auto order to turn it back on.')}
   if(t.dataset.up&&i>0)[plan.points[i-1],plan.points[i]]=[plan.points[i],plan.points[i-1]];
   else if(t.dataset.down&&i<plan.points.length-1)[plan.points[i+1],plan.points[i]]=[plan.points[i],plan.points[i+1]];
   else if(t.dataset.del){if(!t.dataset.armed){t.dataset.armed='1';t.textContent='Remove?';setTimeout(()=>{t.dataset.armed='';t.textContent='✕'},3000);return}plan.points.splice(i,1)}

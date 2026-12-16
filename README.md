@@ -11,7 +11,7 @@ A phone web app for logging night coyote calling stands.
 - Map view shows every stand, colored by result, plus your live location (blue dot) and Iowa DNR public hunting areas and IHAP walk-in areas (tap one for its name). Those boundaries are saved on the phone, refreshed monthly, and work without signal. When your stand pin lands inside one, the stand is marked public and the area name is saved.
 - Satellite tiles you've viewed are cached for use without signal.
 - **Plan tab:** make a plan for a night, drop stand, truck and note pins (drag to move), and get:
-  - a numbered route with leg and total distances (straight line), a Best order button, and a Directions link to Apple or Google Maps for each pin;
+  - a numbered route that automatically takes the shortest path from your truck through every stand (turns off if you reorder by hand), leg and total distances (straight line), and a Directions link to Apple or Google Maps for each pin;
   - for each stand: distance to the nearest planned stand and the nearest stand you've logged, whether it's on mapped public land, and an alert if you called within 1 mile in the last 14 days (both adjustable);
   - the local wind at each stand (forecast for the plan time, or right now), a shaded downwind zone on the map, and a wind filter: mark each stand's good winds and switch on "Wind-ready stands only" to drop bad-wind stands from the route;
   - the night's forecast, pressure trend, sunset, moon phase, moonrise and moonset;
