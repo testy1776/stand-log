@@ -4,7 +4,8 @@ A phone web app for logging night coyote calling stands.
 
 - **Start a stand** grabs GPS, then you can drag the pin or tap the map to correct it.
 - Weather fills in automatically from [Open-Meteo](https://open-meteo.com) (temperature, wind and direction, gusts, pressure and its 3 h / 12 h trend, cloud, snow on ground and new snow). If there's no signal, it fills in the next time the app is online.
-- Moon phase, illumination, moon up or down, and time since sunset are calculated on the phone.
+- Saves the weather from 5 days before each stand to 24 hours after it: hourly temperature, pressure, wind and direction, gusts, cloud, humidity, rain and snow. Shows a 5-day summary (high/low, pressure change, precipitation, strongest gust) and a chart with the stand marked. The hours after a stand are re-fetched once they've actually happened, replacing the forecast.
+- Moon phase, illumination, height and compass direction at the start and end of the stand, moonrise and moonset, time since sunset, and a 0 to 100 moonlight score (illumination x moon height x clear sky) are calculated on the phone.
 - Tap in calls used, setup, coyotes (direction they came from, behavior, result), and other-hunter sign on public land.
 - Flags how often you've hunted within half a mile in the last 30 days.
 - Map view shows every stand, colored by result. Satellite tiles you've viewed are cached for use without signal.

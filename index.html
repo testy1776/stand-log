@@ -74,6 +74,11 @@ nav button.on{color:var(--hot)}
 .leaflet-popup-content button{min-height:36px;margin-top:6px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--dim);margin:8px 0}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.chart{background:var(--panel);border-radius:10px;padding:8px 10px;margin:8px 0}
+.chart svg{display:block;width:100%}
+.leg{display:flex;gap:14px;font-size:13px;flex-wrap:wrap}.leg .band{color:var(--dim)}
+table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+.days th,.days td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}.days th{color:var(--dim);font-weight:600;font-size:13px}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:1000;font-weight:600;max-width:90vw}
 @media (prefers-reduced-motion:no-preference){button{transition:background .15s}}
 </style>
@@ -95,6 +100,7 @@ nav button.on{color:var(--hot)}
   <div id="smap" class="map"></div>
   <div class="row"><button id="relocate">Use my GPS</button><span id="gpsMsg" class="dim">Tap the map or drag the pin to fix your spot.</span></div>
   <div id="wx" class="wx"></div>
+  <div id="trend"></div>
 
   <h3>Land</h3>
   <div class="seg" id="land"><button data-v="private">Private</button><button data-v="public">Public</button></div>
@@ -188,30 +194,77 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTi
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 /* ---------- weather and moon ---------- */
-async function getWx(lat,lon,t){
-  const d=new Date(t),p=new Date(t-864e5);
+const BEFORE_H=120, AFTER_H=24, DAYS_BEFORE=5;
+async function getWx(lat,lon,t,tEnd){
+  tEnd=tEnd||t;
+  const from=new Date(t-(BEFORE_H+24)*36e5), to=new Date(tEnd+(AFTER_H+24)*36e5); // a day of slack either side for time zones
   const old=Date.now()-t>80*864e5;
   const base=old?'https://historical-forecast-api.open-meteo.com/v1/forecast':'https://api.open-meteo.com/v1/forecast';
-  const u=`${base}?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,pressure_msl,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,snowfall,snow_depth,visibility&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timeformat=unixtime&timezone=auto&start_date=${ymd(p)}&end_date=${ymd(d)}`;
+  const u=`${base}?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,pressure_msl,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,snowfall,snow_depth,visibility&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timeformat=unixtime&timezone=auto&start_date=${ymd(from)}&end_date=${ymd(to)}`;
   const r=await fetch(u);if(!r.ok)throw Error('Weather service said '+r.status);
-  const H=(await r.json()).hourly, s=t/1000; // with inch units, snow_depth and visibility come back in feet
-  let i=0;H.time.forEach((x,k)=>{if(Math.abs(x-s)<Math.abs(H.time[i]-s))i=k});
-  const v=k=>H[k]?.[i]??null, hp=x=>x==null?null:+(x*0.02953).toFixed(2);
-  const p0=H.pressure_msl[i], p3=H.pressure_msl[Math.max(0,i-3)], p12=H.pressure_msl[Math.max(0,i-12)];
-  const snow24=H.snowfall.slice(Math.max(0,i-23),i+1).reduce((a,b)=>a+(b||0),0);
-  return {temp:v('temperature_2m'),feels:v('apparent_temperature'),rh:v('relative_humidity_2m'),cloud:v('cloud_cover'),
-    wind:v('wind_speed_10m'),gust:v('wind_gusts_10m'),wdir:v('wind_direction_10m'),precip:v('precipitation'),
-    snowDepthIn:v('snow_depth')==null?null:+(v('snow_depth')*12).toFixed(1),snow24In:+snow24.toFixed(1),
-    visMi:v('visibility')==null?null:+(v('visibility')/5280).toFixed(1),
-    presInHg:hp(p0),pres3h:hp(p0-p3),pres12h:hp(p0-p12),hourOf:H.time[i]*1000,src:'Open-Meteo',fetched:Date.now()};
+  const H=(await r.json()).hourly; // with inch units, snow_depth and visibility come back in feet
+  const near=x=>{let i=0;H.time.forEach((y,k)=>{if(Math.abs(y-x/1000)<Math.abs(H.time[i]-x/1000))i=k});return i};
+  const i=near(t), j=near(tEnd), n=H.time.length;
+  const at=(k,x)=>H[k]?.[Math.min(n-1,Math.max(0,x))]??null;
+  const hp=x=>x==null?null:+(x*0.02953).toFixed(2), r1=x=>x==null?null:Math.round(x*10)/10;
+  const sum=(k,a,b)=>H[k].slice(Math.max(0,a),Math.min(n,b)).reduce((x,y)=>x+(y||0),0);
+  const max=(k,a,b)=>Math.max(...H[k].slice(Math.max(0,a),Math.min(n,b)).map(y=>y||0));
+  const avg=(k,a,b)=>{const v=H[k].slice(Math.max(0,a),Math.min(n,b)).filter(y=>y!=null);return v.length?v.reduce((x,y)=>x+y,0)/v.length:null};
+  let since=null;for(let k=i;k>=0;k--){if((H.precipitation[k]||0)>=0.01){since=i-k;break}}
+  const ang=(a,b)=>a==null||b==null?null:Math.round(((b-a+540)%360)-180);
+  const P=k=>H.pressure_msl[Math.min(n-1,Math.max(0,k))];
+  const a0=Math.max(0,i-BEFORE_H), a1=Math.min(n,j+AFTER_H+1);
+  return {
+    // conditions at the start of the stand
+    temp:at('temperature_2m',i),feels:at('apparent_temperature',i),rh:at('relative_humidity_2m',i),dew:at('dew_point_2m',i),cloud:at('cloud_cover',i),
+    wind:at('wind_speed_10m',i),gust:at('wind_gusts_10m',i),wdir:at('wind_direction_10m',i),precip:at('precipitation',i),
+    snowDepthIn:at('snow_depth',i)==null?null:r1(at('snow_depth',i)*12),visMi:at('visibility',i)==null?null:r1(at('visibility',i)/5280),
+    presInHg:hp(P(i)),pres3h:hp(P(i)-P(i-3)),pres12h:hp(P(i)-P(i-12)),pres24h:hp(P(i)-P(i-24)),
+    // the days before
+    temp24h:r1(at('temperature_2m',i)-at('temperature_2m',i-24)),temp72hAvg:r1(avg('temperature_2m',i-72,i)),pres72h:hp(P(i)-P(i-72)),pres120h:hp(P(i)-P(i-120)),
+    precip24hIn:r1(sum('precipitation',i-23,i+1)),precip72hIn:r1(sum('precipitation',i-71,i+1)),
+    snow24In:r1(sum('snowfall',i-23,i+1)),snow72In:r1(sum('snowfall',i-71,i+1)),hrsSincePrecip:since,
+    maxGust24h:Math.round(max('wind_gusts_10m',i-24,i)),avgWind24h:r1(avg('wind_speed_10m',i-24,i)),
+    wdir12hAgo:at('wind_direction_10m',i-12),windShift12h:ang(at('wind_direction_10m',i-12),at('wind_direction_10m',i)),
+    // end of the stand
+    tempEnd:at('temperature_2m',j),windEnd:at('wind_speed_10m',j),wdirEnd:at('wind_direction_10m',j),cloudEnd:at('cloud_cover',j),
+    // the hours after
+    pres12hAfter:hp(P(j+12)-P(j)),temp12hAfter:r1(at('temperature_2m',j+12)-at('temperature_2m',j)),
+    precip12hAfterIn:r1(sum('precipitation',j+1,j+13)),snow12hAfterIn:r1(sum('snowfall',j+1,j+13)),cloud12hAfter:Math.round(avg('cloud_cover',j+1,j+13)??0),
+    // one summary per 24 h block before the stand: day 1 = the 24 h right before it
+    days:Array.from({length:DAYS_BEFORE},(_,d)=>{const b=i-24*d,a=b-24;if(a<0)return null;const T=H.temperature_2m.slice(a,b).filter(x=>x!=null);
+      return {day:d+1,hi:Math.round(Math.max(...T)),lo:Math.round(Math.min(...T)),presEnd:hp(P(b)),presChg:hp(P(b)-P(a)),
+        precipIn:r1(sum('precipitation',a,b)),snowIn:r1(sum('snowfall',a,b)),maxGust:Math.round(max('wind_gusts_10m',a,b)),
+        avgWind:r1(avg('wind_speed_10m',a,b)),cloud:Math.round(avg('cloud_cover',a,b)??0)}}),
+    // hourly series, 5 days before start to 24 h after end
+    series:{t0:H.time[a0]*1000,stepMin:60,startIdx:i-a0,endIdx:j-a0,
+      temp:H.temperature_2m.slice(a0,a1).map(r1),presInHg:H.pressure_msl.slice(a0,a1).map(hp),wind:H.wind_speed_10m.slice(a0,a1).map(r1),
+      gust:H.wind_gusts_10m.slice(a0,a1).map(r1),wdir:H.wind_direction_10m.slice(a0,a1),cloud:H.cloud_cover.slice(a0,a1),
+      rh:H.relative_humidity_2m.slice(a0,a1),precipIn:H.precipitation.slice(a0,a1),snowIn:H.snowfall.slice(a0,a1)},
+    hourOf:H.time[i]*1000,src:'Open-Meteo',fetched:Date.now(),
+    // "after" hours are model forecast until a few hours have passed; then they're re-fetched as observed-model data
+    final:Date.now()>tEnd+(AFTER_H+3)*36e5
+  };
 }
-function astro(lat,lon,t){
-  const d=new Date(t),il=SunCalc.getMoonIllumination(d),mp=SunCalc.getMoonPosition(d,lat,lon);
+const deg=r=>Math.round(r*180/Math.PI);
+const azCard=r=>card((deg(r)+180+360)%360); // SunCalc azimuth is measured from south
+function moonAt(t,lat,lon){const p=SunCalc.getMoonPosition(new Date(t),lat,lon);return{alt:deg(p.altitude),az:(deg(p.azimuth)+180+360)%360}}
+function astro(lat,lon,t,tEnd){
+  const d=new Date(t),il=SunCalc.getMoonIllumination(d),m=moonAt(t,lat,lon);
   const sets=[-1,0,1].map(k=>SunCalc.getTimes(new Date(t+k*864e5),lat,lon).sunset.getTime()).filter(x=>!isNaN(x));
   const ss=sets.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a);
-  return {illum:Math.round(il.fraction*100),phase:+il.phase.toFixed(3),phaseName:phaseName(il.phase),moonUp:mp.altitude>0,
-    moonAlt:Math.round(mp.altitude*180/Math.PI),minFromSunset:Math.round((t-ss)/60000)};
+  const st=SunCalc.getTimes(d,lat,lon);
+  const mt=[-1,0,1].map(k=>SunCalc.getMoonTimes(new Date(t+k*864e5),lat,lon));
+  const pick=key=>{const v=mt.map(x=>x[key]?.getTime()).filter(Boolean);return v.length?v.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a):null};
+  const e=tEnd?moonAt(tEnd,lat,lon):null;
+  return {illum:Math.round(il.fraction*100),phase:+il.phase.toFixed(3),phaseName:phaseName(il.phase),waxing:il.phase<.5,
+    moonUp:m.alt>0,moonAlt:m.alt,moonAz:m.az,moonDir:card(m.az),moonAltEnd:e?e.alt:null,moonUpEnd:e?e.alt>0:null,
+    moonrise:pick('rise'),moonset:pick('set'),minFromSunset:Math.round((t-ss)/60000),
+    nauticalDusk:isNaN(st.nauticalDusk)?null:st.nauticalDusk.getTime(),v:2};
 }
+// 0 to 100: how much moonlight reaches the ground. Illumination x moon height x clear sky.
+function moonlight(h){const a=h.astro;if(!a)return null;const up=Math.max(0,Math.sin(a.moonAlt*Math.PI/180));
+  const clear=h.wx?1-0.85*(h.wx.cloud/100):1;return Math.round(a.illum*Math.min(1,up*1.6)*clear)}
 const trendWord=x=>x==null?'':x>=0.03?'rising':x<=-0.03?'falling':'steady';
 const trendArrow=x=>x==null?'':x>=0.03?'↑':x<=-0.03?'↓':'→';
 
@@ -263,7 +316,7 @@ function openStand(h){
 function movePin(ll){
   cur.lat=+ll.lat.toFixed(6);cur.lon=+ll.lng.toFixed(6);cur.pinMoved=true;spin.setLatLng(ll);
   $('#gpsMsg').textContent='Pin set by hand.';
-  cur.astro=astro(cur.lat,cur.lon,cur.start);persist();renderArea();renderWx();
+  cur.astro=astro(cur.lat,cur.lon,cur.start,cur.end);persist();renderArea();renderWx();
   clearTimeout(wxTimer);wxTimer=setTimeout(()=>fillWx(cur),700);
 }
 function locate(){
@@ -275,13 +328,13 @@ function locate(){
     h.lat=+p.coords.latitude.toFixed(6);h.lon=+p.coords.longitude.toFixed(6);h.acc=Math.round(p.coords.accuracy);h.pinMoved=false;
     spin.setLatLng([h.lat,h.lon]);smap.setView([h.lat,h.lon],16);
     $('#gpsMsg').textContent=`GPS fix, about ${Math.round(h.acc*3.28)} ft. Drag the pin if it's off.`;
-    h.astro=astro(h.lat,h.lon,h.start);persist();renderArea();renderWx();fillWx(h);
+    h.astro=astro(h.lat,h.lon,h.start,h.end);persist();renderArea();renderWx();fillWx(h);
   },e=>{$('#gpsMsg').textContent=(e.code===1?'Location permission is off.':'No GPS fix yet.')+' Tap the map to place your stand.'},{enableHighAccuracy:true,timeout:20000,maximumAge:0});
 }
 async function fillWx(h,quiet){
   if(h.lat==null)return;
-  h.astro=astro(h.lat,h.lon,h.start);
-  try{h.wx=await getWx(h.lat,h.lon,h.start);await save(h);if(cur===h)renderWx()}
+  h.astro=astro(h.lat,h.lon,h.start,h.end);
+  try{h.wx=await getWx(h.lat,h.lon,h.start,h.end);await save(h);if(cur===h)renderWx()}
   catch(e){if(!quiet&&cur===h){renderWx('No signal for weather yet. It will fill in next time the app is online.')}}
 }
 function renderWx(msg){
@@ -297,11 +350,47 @@ function renderWx(msg){
     if(w.precip)t.push([`${w.precip}"`,'Precip this hour']);
   }
   if(a){
-    t.push([`${a.illum}%`,`${a.phaseName}, ${a.moonUp?'moon up':'moon down'}`]);
+    t.push([`${a.illum}%`,`${a.phaseName}`]);
+    t.push([a.moonUp?`${a.moonAlt}° ${a.moonDir}`:'Moon down',[a.moonrise&&`Rises ${fmtTime(a.moonrise)}`,a.moonset&&`sets ${fmtTime(a.moonset)}`].filter(Boolean).join(', ')||'No rise or set today']);
+    const ml=moonlight(cur);if(ml!=null)t.push([`${ml}/100`,'Moonlight on the ground']);
     t.push([a.minFromSunset>=0?`+${dur(a.minFromSunset*60000)}`:`−${dur(-a.minFromSunset*60000)}`,a.minFromSunset>=0?'After sunset':'Before sunset']);
   }
   el.innerHTML=t.map(([b,s])=>`<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('')+(msg?`<div style="grid-column:1/-1"><span>${esc(msg)}</span></div>`:'')+(!w&&!msg?`<div style="grid-column:1/-1"><span>Getting weather…</span></div>`:'');
+  renderTrend();
 }
+const sg=x=>x==null?'–':(x>0?'+':x<0?'−':'')+Math.abs(x);
+function renderTrend(){
+  const el=$('#trend'),w=cur&&cur.wx;
+  if(!w||!w.series){el.innerHTML='';return}
+  const f=[];
+  f.push([`${sg(w.pres24h)}`,`Pressure change, 24 h before (inHg)`]);
+  f.push([`${sg(w.pres120h)}`,`Pressure change, 5 days before`]);
+  f.push([`${sg(w.temp24h)}°`,`Temp vs same time yesterday`]);
+  f.push([w.hrsSincePrecip==null?'5+ days':w.hrsSincePrecip<1?'Now':`${w.hrsSincePrecip} h`,`Since last rain or snow`]);
+  f.push([`${w.snow72In}"`,`New snow, 3 days before`]);
+  f.push([w.windShift12h==null?'–':`${card(w.wdir12hAgo)} → ${card(w.wdir)}`,`Wind shift over 12 h (${sg(w.windShift12h)}°)`]);
+  f.push([`${w.maxGust24h} mph`,`Strongest gust, 24 h before`]);
+  const fin=w.final?'':' (forecast)';
+  if(cur.end)f.push([`${sg(w.pres12hAfter)} · ${sg(w.temp12hAfter)}°`,`Pressure and temp, 12 h after${fin}`]);
+  const days=(w.days||[]).filter(Boolean);
+  el.innerHTML=`<h3>Days before and after</h3><div class="wx">${f.map(([b,s])=>`<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('')}</div>
+   <div class="chart"><div class="leg"><span style="color:var(--hot)" id="lgP">Pressure</span><span style="color:var(--cold)" id="lgT">Temp</span><span class="band">Your stand</span></div><svg id="tchart" height="170"></svg></div>
+   ${days.length?`<table class="days"><thead><tr><th>Day before</th><th>Hi / lo</th><th>Pressure</th><th>Rain / snow</th><th>Gust</th></tr></thead><tbody>${days.map(d=>`<tr><td>${d.day===1?'Last 24 h':d.day+' days'}</td><td>${d.hi}° / ${d.lo}°</td><td>${sg(d.presChg)}</td><td>${d.precipIn}"${d.snowIn?` / ${d.snowIn}" snow`:''}</td><td>${d.maxGust}</td></tr>`).join('')}</tbody></table>`:''}`;
+  drawTrend();
+}
+function drawTrend(){
+  const svg=$('#tchart');if(!svg||!cur?.wx?.series)return;
+  const S=cur.wx.series,W=svg.clientWidth||340,Hh=170,pl=6,pr=6,pt=10,pb=22,n=S.temp.length;
+  const x=k=>pl+(W-pl-pr)*k/Math.max(1,n-1);
+  const line=(arr,col)=>{const v=arr.filter(y=>y!=null);if(!v.length)return'';const lo=Math.min(...v),hi=Math.max(...v),sp=hi-lo||1;
+    if(col.includes('hot'))$('#lgP').textContent=`Pressure ${lo.toFixed(2)}–${hi.toFixed(2)} inHg`;else $('#lgT').textContent=`Temp ${Math.round(lo)}–${Math.round(hi)}°F`;
+    return `<polyline fill="none" stroke="${col}" stroke-width="2" points="${arr.map((y,k)=>y==null?'':`${x(k).toFixed(1)},${(pt+(Hh-pt-pb)*(1-(y-lo)/sp)).toFixed(1)}`).join(' ')}"/>`};
+  let ticks='';for(let k=0;k<n;k++){const t=S.t0+k*36e5,d=new Date(t);if(d.getHours()===0){ticks+=`<line x1="${x(k)}" x2="${x(k)}" y1="${pt}" y2="${Hh-pb}" stroke="var(--line)"/>`+(x(k)<W-34?`<text x="${x(k)+3}" y="${Hh-6}" font-size="12" fill="var(--dim)">${esc(d.toLocaleDateString(undefined,{weekday:'short'}))}</text>`:'')}}
+  const a=x(S.startIdx),b=Math.max(a+3,x(S.endIdx));
+  svg.setAttribute('viewBox',`0 0 ${W} ${Hh}`);
+  svg.innerHTML=ticks+`<rect x="${a}" y="${pt}" width="${b-a}" height="${Hh-pt-pb}" fill="var(--hot)" opacity=".25"/>`+line(S.presInHg,'var(--hot)')+line(S.temp,'var(--cold)');
+}
+const tro=new ResizeObserver(()=>drawTrend());tro.observe($('#trend'));
 function renderArea(){
   const n=nearby(cur),el=$('#areaNote'),pub=cur.land==='public';
   $('#pressBox').hidden=!pub;el.classList.toggle('warn',pub||n.length>=2);
@@ -385,13 +474,13 @@ $('#newBtn').onclick=async()=>{const h=newHunt();await save(h);openStand(h);loca
 $('#back').onclick=()=>{cur=null;show('home')};
 $('#relocate').onclick=locate;
 $('#refetch').onclick=()=>{if(cur.lat==null)return toast('Set your spot first.');toast('Refreshing weather…');fillWx(cur)};
-$('#endBtn').onclick=async()=>{cur.end=Date.now();$('#tEnd').value=dtLocal(cur.end);await persist();tick();toast('Stand saved.');cur=null;show('home')};
+$('#endBtn').onclick=async()=>{const h=cur;h.end=Date.now();$('#tEnd').value=dtLocal(h.end);await persist();tick();toast('Stand saved.');cur=null;show('home');if(h.lat!=null)fillWx(h,true)};
 $('#addCoy').onclick=openCoy;
 $('#cCancel').onclick=closeCoy;
 $('#cSave').onclick=()=>{const m=parseInt($('#cMin').value,10);coyDraft.min=isNaN(m)?null:m;cur.coyotes.push(coyDraft);persist();renderCoys();closeCoy();toast('Coyote logged.')};
 $('#notes').oninput=()=>{cur.notes=$('#notes').value;clearTimeout(persist.t);persist.t=setTimeout(persist,400)};
-$('#tStart').onchange=()=>{const t=fromLocal($('#tStart').value);if(!t)return;cur.start=t;if(cur.lat!=null){cur.astro=astro(cur.lat,cur.lon,t);fillWx(cur)}persist();renderWx();renderArea();tick()};
-$('#tEnd').onchange=()=>{cur.end=fromLocal($('#tEnd').value);persist();tick()};
+$('#tStart').onchange=()=>{const t=fromLocal($('#tStart').value);if(!t)return;cur.start=t;if(cur.lat!=null){cur.astro=astro(cur.lat,cur.lon,t,cur.end);fillWx(cur)}persist();renderWx();renderArea();tick()};
+$('#tEnd').onchange=()=>{cur.end=fromLocal($('#tEnd').value);if(cur.lat!=null){cur.astro=astro(cur.lat,cur.lon,cur.start,cur.end);fillWx(cur)}persist();tick()};
 $('#delBtn').onclick=async e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete stand'},4000);return}
   await remove(cur.id);cur=null;toast('Stand deleted.');show('home')};
 
@@ -404,9 +493,9 @@ async function giveFile(name,text,type){
 }
 $('#expJson').onclick=()=>giveFile(`stand-log-${ymd(new Date())}.json`,JSON.stringify({app:'stand-log',version:1,exported:new Date().toISOString(),hunts},null,1),'application/json');
 $('#expCsv').onclick=()=>{
-  const cols=['start','end','sit_min','lat','lon','gps_acc_m','pin_moved','land','temp_f','feels_f','humidity','wind_mph','gust_mph','wind_from','wind_deg','pressure_inhg','pressure_3h','pressure_12h','cloud_pct','snow_depth_in','snow_24h_in','precip_in','moon_illum','moon_phase','moon_up','min_from_sunset','calls','setup','other_hunter_sign','coyotes_seen','coyotes_killed','coyote_detail','notes'];
+  const cols=['start','end','sit_min','lat','lon','gps_acc_m','pin_moved','land','temp_f','feels_f','humidity','wind_mph','gust_mph','wind_from','wind_deg','pressure_inhg','pressure_3h','pressure_12h','cloud_pct','snow_depth_in','snow_24h_in','precip_in','pressure_24h','pressure_72h','pressure_5d','temp_change_24h','temp_avg_72h','precip_24h_in','precip_72h_in','snow_72h_in','hrs_since_precip','max_gust_24h','avg_wind_24h','wind_shift_12h','temp_end_f','wind_end_mph','wind_end_from','cloud_end_pct','pressure_12h_after','temp_12h_after','precip_12h_after_in','snow_12h_after_in','cloud_12h_after','after_is_final','moon_illum','moon_phase','moon_up','moon_alt','moon_dir','moon_up_end','moonrise','moonset','moonlight_score','min_from_sunset','calls','setup','other_hunter_sign','coyotes_seen','coyotes_killed','coyote_detail','notes'];
   const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
-  const rows=hunts.map(h=>{const w=h.wx||{},a=h.astro||{};return [new Date(h.start).toLocaleString(),h.end?new Date(h.end).toLocaleString():'',h.end?Math.round((h.end-h.start)/60000):'',h.lat,h.lon,h.acc,h.pinMoved,h.land,w.temp,w.feels,w.rh,w.wind,w.gust,card(w.wdir),w.wdir,w.presInHg,w.pres3h,w.pres12h,w.cloud,w.snowDepthIn,w.snow24In,w.precip,a.illum,a.phaseName,a.moonUp,a.minFromSunset,h.calls.join('; '),h.extras.join('; '),h.press.join('; '),h.coyotes.length,h.coyotes.filter(c=>c.result==='Killed').length,h.coyotes.map(c=>`${c.min??'?'}m ${c.from||'?'} ${c.behavior.join('/')} ${c.result}`).join('; '),h.notes].map(q).join(',')});
+  const rows=hunts.map(h=>{const w=h.wx||{},a=h.astro||{};return [new Date(h.start).toLocaleString(),h.end?new Date(h.end).toLocaleString():'',h.end?Math.round((h.end-h.start)/60000):'',h.lat,h.lon,h.acc,h.pinMoved,h.land,w.temp,w.feels,w.rh,w.wind,w.gust,card(w.wdir),w.wdir,w.presInHg,w.pres3h,w.pres12h,w.cloud,w.snowDepthIn,w.snow24In,w.precip,w.pres24h,w.pres72h,w.pres120h,w.temp24h,w.temp72hAvg,w.precip24hIn,w.precip72hIn,w.snow72In,w.hrsSincePrecip,w.maxGust24h,w.avgWind24h,w.windShift12h,w.tempEnd,w.windEnd,card(w.wdirEnd),w.cloudEnd,w.pres12hAfter,w.temp12hAfter,w.precip12hAfterIn,w.snow12hAfterIn,w.cloud12hAfter,w.final,a.illum,a.phaseName,a.moonUp,a.moonAlt,a.moonDir,a.moonUpEnd,a.moonrise?new Date(a.moonrise).toLocaleString():'',a.moonset?new Date(a.moonset).toLocaleString():'',moonlight(h),a.minFromSunset,h.calls.join('; '),h.extras.join('; '),h.press.join('; '),h.coyotes.length,h.coyotes.filter(c=>c.result==='Killed').length,h.coyotes.map(c=>`${c.min??'?'}m ${c.from||'?'} ${c.behavior.join('/')} ${c.result}`).join('; '),h.notes].map(q).join(',')});
   giveFile(`stand-log-${ymd(new Date())}.csv`,[cols.join(','),...rows].join('\n'),'text/csv');
 };
 $('#imp').onchange=async e=>{
@@ -423,7 +512,9 @@ try{if(localStorage.getItem('red'))document.documentElement.classList.add('red')
 /* ---------- start ---------- */
 async function backfill(){
   if(!navigator.onLine)return;
-  for(const h of hunts.filter(h=>h.lat!=null&&!h.wx))await fillWx(h,true);
+  // fill missing weather, and re-fetch once the 24 h after a stand has actually happened
+  for(const h of hunts.filter(h=>h.lat!=null&&(!h.wx||!h.wx.series||(!h.wx.final&&h.end&&Date.now()>h.end+(AFTER_H+3)*36e5))))await fillWx(h,true);
+  for(const h of hunts.filter(h=>h.lat!=null&&h.astro?.v!==2)){h.astro=astro(h.lat,h.lon,h.start,h.end);await save(h)}
   if(!$('#home').hidden)renderHome();
 }
 (async()=>{
