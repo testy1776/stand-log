@@ -1,4 +1,4 @@
-const SHELL = 'standlog-v3';
+const SHELL = 'standlog-v4';
 const TILES = 'standlog-tiles';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
@@ -14,7 +14,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== TILES).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== TILES && k !== 'standlog-data').map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -23,7 +23,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.hostname.endsWith('open-meteo.com')) return; // weather is always live
+  if (url.hostname.endsWith('open-meteo.com') || url.hostname === 'api.github.com' || url.hostname === 'programs.iowadnr.gov') return; // live data; the page caches what it needs
 
   // Map tiles: cache first, so places you've viewed work without signal.
   if (url.hostname === 'server.arcgisonline.com' || url.hostname === 'tile.openstreetmap.org') {

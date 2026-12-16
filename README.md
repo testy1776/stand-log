@@ -8,7 +8,8 @@ A phone web app for logging night coyote calling stands.
 - Moon phase, illumination, height and compass direction at the start and end of the stand, moonrise and moonset, time since sunset, and a 0 to 100 moonlight score (illumination x moon height x clear sky) are calculated on the phone.
 - Tap in calls used, setup, coyotes (direction they came from, behavior, result), and other-hunter sign on public land.
 - Flags how often you've hunted within half a mile in the last 30 days.
-- Map view shows every stand, colored by result. Satellite tiles you've viewed are cached for use without signal.
+- Map view shows every stand, colored by result, plus your live location (blue dot) and Iowa DNR public hunting areas and IHAP walk-in areas (tap one for its name). Those boundaries are saved on the phone, refreshed monthly, and work without signal. When your stand pin lands inside one, the stand is marked public and the area name is saved.
+- Satellite tiles you've viewed are cached for use without signal.
 - Data lives on the phone (IndexedDB). Back up as JSON or export CSV from the Data tab.
 - Optional sync: paste a fine-grained GitHub token (Contents: read and write, one private repository) in the Data tab and the app keeps `stand-log.json` in that repository up to date a few seconds after each change. Edits merge by stand (newest wins) and deletions carry over, so two phones can share one log. The token is stored only in the phone's browser storage and is only sent to api.github.com.
 
