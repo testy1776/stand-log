@@ -63,7 +63,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .sheet{background:var(--panel);border:1px solid var(--hot);border-radius:12px;padding:12px;margin:10px 0}
 label{display:block;margin:8px 0;color:var(--dim);font-size:14px}
 input[type=datetime-local],input[type=number],input[type=text],input[type=password],textarea,select{display:block;width:100%;margin-top:4px;background:#0a0f0c;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:16px;color:var(--ink)}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:900;display:grid;grid-template-columns:repeat(3,1fr);background:#0a0f0c;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:900;display:grid;grid-template-columns:repeat(4,1fr);background:#0a0f0c;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{border:0;border-radius:0;background:none;min-height:60px;color:var(--dim);font:600 17px "Barlow Condensed",sans-serif}
 nav button.on{color:var(--hot)}
 .locbtn{width:44px;height:44px;border-radius:8px;background:#fff;color:#1a73e8;border:0;font-size:24px;line-height:44px;padding:0;box-shadow:0 1px 5px #0006}
@@ -81,6 +81,25 @@ nav button.on{color:var(--hot)}
 .leg{display:flex;gap:14px;font-size:13px;flex-wrap:wrap}.leg .band{color:var(--dim)}
 table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
 .days th,.days td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}.days th{color:var(--dim);font-weight:600;font-size:13px}
+#pmap{height:min(58vh,520px)}
+.row select{width:auto;flex:1;margin:0}#pmap.dropping{outline:2px solid var(--hot);outline-offset:-2px;cursor:crosshair}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.seg4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.seg4 button{padding:6px 4px;font-weight:600}
+.seg4 button.on,#pWindOnly.on{background:var(--hot);color:#160b02;border-color:var(--hot)}
+.mk{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--hot);color:#160b02;font:700 16px "Barlow Condensed",sans-serif;border:3px solid #fff;box-shadow:0 1px 5px #000a;flex:none}
+.mk.tr{border-radius:6px;background:#3d5a80;color:#fff;width:26px;height:26px}.mk.nt{background:#ffd23f;width:26px;height:26px}
+.mk.w-ok{border-color:#5ad17a}.mk.w-bad{border-color:#e0524a}.mk.skip{opacity:.35}.mk.rec{box-shadow:0 0 0 4px #e0524a99}.mk.sel{transform:scale(1.2)}
+.lgl{background:#000b;color:#fff;font:600 12px Barlow,sans-serif;padding:1px 6px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-50%)}
+.prow{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;font-size:15px}
+.prow.sel{border-color:var(--hot)}.prow.skip{opacity:.55}.prow>div{margin:3px 0}
+.phead{display:flex;gap:10px;align-items:center}.phead input{margin:0;flex:1}
+.alert{background:#e0524a26;border-left:3px solid var(--bad);padding:6px 8px;border-radius:6px}
+.wst{font-weight:600}.wst.w-ok{color:#5ad17a}.wst.w-bad{color:#ff7b72}.wst.w-unset,.wst.w-na{color:var(--dim)}
+.done{color:var(--hot2);font-weight:600}
+.gw{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.gw span{margin-right:4px;font-size:13px}
+.gw button{min-height:36px;min-width:40px;padding:4px 6px;font-size:14px}.gw button.on{background:#5ad17a;color:#08130b;border-color:#5ad17a;font-weight:600}
+.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none}
+button:disabled{opacity:.35}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:1000;font-weight:600;max-width:90vw}
 @media (prefers-reduced-motion:no-preference){button{transition:background .15s}}
 </style>
@@ -135,6 +154,30 @@ table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
   <div class="row" style="margin:24px 0"><button id="refetch">Refresh weather</button><button id="delBtn" class="ghost danger">Delete stand</button></div>
 </section>
 
+<section id="plan" hidden>
+  <h1>Plan a hunt</h1>
+  <div class="row"><select id="pSel" aria-label="Plan"></select><button id="pNew">New plan</button></div>
+  <div id="pEmpty"><p class="dim">Make a plan for a night: drop your stands, truck and notes, see the route and distances, and check the local wind at every stand.</p><button id="pNew2" class="big">Start a plan</button></div>
+  <div id="pEdit" hidden>
+    <div class="row2"><label>Name <input type="text" id="pName"></label><label>When <input type="datetime-local" id="pWhen"></label></div>
+    <div class="seg4" id="pMode"><button data-m="move">Move map</button><button data-m="stand">+ Stand</button><button data-m="truck">+ Truck</button><button data-m="note">+ Note</button></div>
+    <div id="pmap" class="map"></div>
+    <div class="legend"><span><i class="sq" style="background:#5ab0c8"></i>Downwind of stand</span><span><i style="background:#e0524a"></i>Called recently</span><span><i style="background:#7d8a82"></i>Older stand</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public</span><span><i class="sq" style="background:#c38bff"></i>IHAP</span></div>
+    <h3>Wind at your stands</h3>
+    <div class="seg" id="pSrc"><button data-s="plan">At plan time</button><button data-s="now">Right now</button></div>
+    <div class="row"><button id="pWindOnly">Wind-ready stands only</button><span class="dim" id="pWindMsg"></span></div>
+    <h3>The night</h3>
+    <div id="pWx" class="wx"></div>
+    <h3>Route</h3>
+    <div class="row"><button id="pBest">Best order</button><button id="pRefresh">Refresh forecast</button><span class="dim" id="pTotals"></span></div>
+    <div id="pList"></div>
+    <h3>Recent-stand alert</h3>
+    <div class="row2"><label>Warn within <select id="aMi"><option value="0.5">½ mile</option><option value="1">1 mile</option><option value="1.5">1½ miles</option><option value="2">2 miles</option></select></label>
+      <label>Called in the last <select id="aDays"><option value="7">7 days</option><option value="14">14 days</option><option value="21">21 days</option><option value="30">30 days</option></select></label></div>
+    <div class="row" style="margin:24px 0"><button id="pDel" class="ghost danger">Delete plan</button></div>
+  </div>
+</section>
+
 <section id="map" hidden>
   <h1>Map</h1>
   <div class="legend"><span><i style="background:var(--bad)"></i>Killed</span><span><i style="background:var(--hot2)"></i>Seen</span><span><i style="background:#7d8a82"></i>None seen</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public hunting land</span><span><i class="sq" style="background:#c38bff"></i>IHAP walk-in</span></div>
@@ -161,7 +204,7 @@ table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
 </section>
 </main>
 
-<nav><button data-v="home" class="on">Log</button><button data-v="map">Map</button><button data-v="more">Data</button></nav>
+<nav><button data-v="home" class="on">Log</button><button data-v="plan">Plan</button><button data-v="map">Map</button><button data-v="more">Data</button></nav>
 <div id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -182,8 +225,8 @@ const NEAR_M=805, NEAR_DAYS=30;
 
 /* ---------- storage ---------- */
 let db, hunts=[];
-const dbOpen=()=>new Promise((res,rej)=>{const r=indexedDB.open('standlog',1);r.onupgradeneeded=()=>r.result.createObjectStore('hunts',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-const store=m=>db.transaction('hunts',m).objectStore('hunts');
+const dbOpen=()=>new Promise((res,rej)=>{const r=indexedDB.open('standlog',2);r.onupgradeneeded=()=>{const d=r.result;for(const n of ['hunts','plans'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const store=(m,n='hunts')=>db.transaction(n,m).objectStore(n);
 const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const loadAll=async()=>{hunts=(await req(store('readonly').getAll())).sort((a,b)=>b.start-a.start)};
 async function save(h){h.updated=Date.now();await req(store('readwrite').put(h));const i=hunts.findIndex(x=>x.id===h.id);if(i<0)hunts.unshift(h);else hunts[i]=h;hunts.sort((a,b)=>b.start-a.start);scheduleSync()}
@@ -196,13 +239,15 @@ const cfg=()=>{try{return JSON.parse(ls.get('sync')||'null')}catch(e){return nul
 const setCfg=c=>ls.set('sync',c?JSON.stringify(c):null);
 let tomb=[];try{tomb=JSON.parse(ls.get('tomb')||'[]')}catch(e){}
 const saveTomb=()=>ls.set('tomb',JSON.stringify(tomb));
+let tombPlans=[];try{tombPlans=JSON.parse(ls.get('tombPlans')||'[]')}catch(e){}
+const saveTombPlans=()=>ls.set('tombPlans',JSON.stringify(tombPlans));
 const enc64=str=>{const b=new TextEncoder().encode(str);let o='';for(let i=0;i<b.length;i+=0x8000)o+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(o)};
 const dec64=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
 const ghFetch=(c,method,body,raw)=>fetch(`https://api.github.com/repos/${c.repo}/contents/${SYNC_PATH}`,{method,cache:'no-store',
   headers:{Authorization:`Bearer ${c.token}`,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},
   body:body?JSON.stringify(body):undefined});
 const ghErr=st=>Error(st===401?'GitHub refused the key. It may have expired: make a new one and paste it here.':st===403?'The key can\'t write to that repository. Check it has Contents: Read and write.':st===404?'GitHub can\'t find that repository with this key. Check the name and that the key includes it.':`GitHub error ${st}. Will try again later.`);
-const payload=()=>`{"app":"stand-log","version":1,"exported":${JSON.stringify(new Date().toISOString())},"deleted":${JSON.stringify(tomb)},"hunts":[\n${hunts.map(h=>JSON.stringify(h)).join(',\n')}\n]}\n`;
+const payload=()=>`{"app":"stand-log","version":1,"exported":${JSON.stringify(new Date().toISOString())},"deleted":${JSON.stringify(tomb)},"deletedPlans":${JSON.stringify(tombPlans)},"plans":[\n${plans.map(p=>JSON.stringify(p)).join(',\n')}\n],"hunts":[\n${hunts.map(h=>JSON.stringify(h)).join(',\n')}\n]}\n`;
 function syncMsg(t,bad){const m=$('#syMsg');if(m){m.textContent=t;m.classList.toggle('warn',!!bad)}const l=$('#syncLine');if(l)l.textContent=cfg()?.token?t:''}
 function syncStatus(){const c=cfg();if(!c?.token)return syncMsg('Sync is off.');if(c.err)return syncMsg(c.err,true);
   syncMsg(c.last?`Synced ${fmtDate(c.last)}, ${fmtTime(c.last)} · ${c.lastCount} stand${c.lastCount===1?'':'s'} in ${c.repo}`:`Ready to sync to ${c.repo}.`)}
@@ -229,16 +274,27 @@ async function syncNow(manual,retry){
       const o=hunts.find(x=>x.id===h.id);
       if(!o||(h.updated||0)>(o.updated||0)){await req(store('readwrite').put(norm(h)));pulled++}}
     for(const id of tomb)if(hunts.some(h=>h.id===id))await req(store('readwrite').delete(id));
-    await loadAll();
-    const same=JSON.stringify(remote.hunts||[])===JSON.stringify(hunts)&&JSON.stringify(remote.deleted||[])===JSON.stringify(tomb);
+    // plans merge the same way
+    for(const id of (Array.isArray(remote.deletedPlans)?remote.deletedPlans:[]))if(!tombPlans.includes(id))tombPlans.push(id);
+    saveTombPlans();
+    for(const q of (Array.isArray(remote.plans)?remote.plans:[])){
+      if(!q||!q.id||!Array.isArray(q.points)||tombPlans.includes(q.id))continue;
+      const o=plans.find(x=>x.id===q.id);
+      if(!o||(q.updated||0)>(o.updated||0)){await req(store('readwrite','plans').put(q));pulled++}}
+    for(const id of tombPlans)if(plans.some(q=>q.id===id))await req(store('readwrite','plans').delete(id));
+    await loadAll();await loadPlans();
+    if(plan)plan=plans.find(q=>q.id===plan.id)||null;
+    const same=JSON.stringify(remote.hunts||[])===JSON.stringify(hunts)&&JSON.stringify(remote.deleted||[])===JSON.stringify(tomb)
+      &&JSON.stringify(remote.plans||[])===JSON.stringify(plans)&&JSON.stringify(remote.deletedPlans||[])===JSON.stringify(tombPlans);
     if(!same){
       const p=await ghFetch(c,'PUT',{message:`Sync ${hunts.length} stand${hunts.length===1?'':'s'}`,content:enc64(payload()),...(sha?{sha}:{})});
       if((p.status===409||p.status===422)&&!retry){syncing=false;return await syncNow(manual,true)}
       if(!p.ok)throw ghErr(p.status);
     }
     const n=cfg()||c;n.last=Date.now();n.lastCount=hunts.length;delete n.err;setCfg(n);syncStatus();
-    if(manual)toast(pulled?`Synced. ${pulled} stand${pulled===1?'':'s'} pulled in.`:'Synced.');
+    if(manual)toast(pulled?`Synced. ${pulled} update${pulled===1?'':'s'} pulled in.`:'Synced.');
     if(pulled&&!$('#home').hidden)renderHome();
+    if(pulled&&!$('#plan').hidden)renderPlan();
   }catch(e){const n=cfg();const msg=e instanceof TypeError?'Could not reach GitHub. Will try again later.':e.message;
     if(n&&!(e instanceof TypeError)){n.err=msg;setCfg(n)}syncMsg(msg,true);if(manual)toast(msg)}
   finally{syncing=false;if(syncAgain){syncAgain=false;scheduleSync(2000)}}
@@ -536,7 +592,8 @@ function publicAt(lat,lon){
 function plLayer(fc,interactive){
   return L.geoJSON(fc,{renderer:L.canvas({padding:.3}),interactive,
     style:f=>({color:f.properties.ihap?'#c38bff':'#ffd23f',weight:1.5,opacity:.9,fillOpacity:.16}),
-    onEachFeature:interactive?(f,l)=>{const p=f.properties;l.bindPopup(`<b>${esc(p.AREA_NAME)}</b><br>${p.ihap?'IHAP: private land open to walk-in hunting':'Public hunting area'}<br>${esc(p.Acres)} acres · ${esc(p.County)} County${p.MANAGE?`<br>Managed by ${esc(p.MANAGE)}`:''}`)}:null});
+    onEachFeature:interactive?(f,l)=>{const p=f.properties;l.bindPopup(`<b>${esc(p.AREA_NAME)}</b><br>${p.ihap?'IHAP: private land open to walk-in hunting':'Public hunting area'}<br>${esc(p.Acres)} acres · ${esc(p.County)} County${p.MANAGE?`<br>Managed by ${esc(p.MANAGE)}`:''}`);
+      l.off('click',l._openPopup,l);l.on('click',e=>{if(l._map===pmap&&planDrop(e))return;l.openPopup(e.latlng)})}:null});
 }
 function checkPublic(h){
   if(h.lat==null)return;
@@ -552,7 +609,7 @@ function startWatch(){if(watchId!=null||!navigator.geolocation)return;
   watchId=navigator.geolocation.watchPosition(p=>{me={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy};drawMe();
     if(centerNext){centerNext.setView([me.lat,me.lon],Math.max(centerNext.getZoom(),15));centerNext=null}},()=>{},{enableHighAccuracy:true,maximumAge:5000,timeout:30000})}
 function stopWatch(){if(watchId!=null){navigator.geolocation.clearWatch(watchId);watchId=null}}
-function drawMe(){for(const m of [smap,bmap]){if(!m||!me)continue;let o=meMarks.get(m);
+function drawMe(){for(const m of [smap,bmap,pmap]){if(!m||!me)continue;let o=meMarks.get(m);
   if(!o){o={c:L.circle([me.lat,me.lon],{radius:me.acc,color:'#4da3ff',weight:1,fillOpacity:.1,interactive:false}).addTo(m),d:L.circleMarker([me.lat,me.lon],{radius:7,color:'#fff',weight:2,fillColor:'#4da3ff',fillOpacity:1,interactive:false}).addTo(m)};meMarks.set(m,o)}
   else{o.c.setLatLng([me.lat,me.lon]).setRadius(me.acc);o.d.setLatLng([me.lat,me.lon])}}}
 let bmap,bgroup;
@@ -581,12 +638,250 @@ function renderHome(){
     return `<button type="button" class="card" data-open="${esc(h.id)}"><div class="l1"><span>${esc(fmtDate(h.start))}, ${esc(fmtTime(h.start))}<span class="tag">${h.land==='public'?'Public':'Private'}</span></span><span>${h.coyotes.length?`${h.coyotes.length} seen${k?`, ${k} killed`:''}`:'None'}</span></div><div class="l2">${esc(dur(h.end-h.start))}${h.wx?` · ${Math.round(h.wx.temp)}°F · ${Math.round(h.wx.wind)} mph ${card(h.wx.wdir)} · ${h.wx.presInHg} ${trendArrow(h.wx.pres3h)}`:' · weather pending'}${h.astro?` · moon ${h.astro.illum}%`:''}${h.calls.length?` · ${esc(h.calls.slice(0,2).join(', '))}${h.calls.length>2?'…':''}`:''}</div></button>`}).join(''):'<p class="dim">No stands yet. Tap Start a stand when you sit down.</p>';
 }
 
+/* ---------- hunt planner ---------- */
+let plans=[],plan=null,pmap=null,pG=null,histG=null,pmode='move',selPt=null,lastDrop=0;
+// taps on the map, on public land or on old stands all drop a pin while a + mode is on
+function planDrop(e){if(pmode==='move'||!plan||Date.now()-lastDrop<400)return false;lastDrop=Date.now();if(e.originalEvent)L.DomEvent.stop(e.originalEvent);addPoint(pmode,e.latlng);return true}
+const PKIND={stand:'Stand',truck:'Truck',note:'Note'};
+const yd=m=>m<400?`${Math.round(m*1.0936)} yd`:`${(m/1609.34).toFixed(m<16093?1:0)} mi`;
+const brg=(a,b,c,d)=>{const r=Math.PI/180,y=Math.sin((d-b)*r)*Math.cos(c*r),x=Math.cos(a*r)*Math.sin(c*r)-Math.sin(a*r)*Math.cos(c*r)*Math.cos((d-b)*r);return(Math.atan2(y,x)/r+360)%360};
+const dest=(lat,lon,b,m)=>{const R=6371e3,d=m/R,t=b*Math.PI/180,p1=lat*Math.PI/180,l1=lon*Math.PI/180;
+  const p2=Math.asin(Math.sin(p1)*Math.cos(d)+Math.cos(p1)*Math.sin(d)*Math.cos(t));
+  const l2=l1+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(p1),Math.cos(d)-Math.sin(p1)*Math.sin(p2));return[p2*180/Math.PI,l2*180/Math.PI]};
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
+const dirLink=p=>isIOS?`https://maps.apple.com/?daddr=${p.lat},${p.lon}`:`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`;
+const alertCfg=()=>{try{return Object.assign({mi:1,days:14},JSON.parse(ls.get('alertCfg')||'{}'))}catch(e){return{mi:1,days:14}}};
+
+async function loadPlans(){plans=(await req(store('readonly','plans').getAll())).sort((a,b)=>(b.when||0)-(a.when||0))}
+async function savePlan(p){p.updated=Date.now();await req(store('readwrite','plans').put(p));const i=plans.findIndex(x=>x.id===p.id);if(i<0)plans.unshift(p);else plans[i]=p;plans.sort((a,b)=>(b.when||0)-(a.when||0));scheduleSync()}
+async function removePlan(id){await req(store('readwrite','plans').delete(id));plans=plans.filter(p=>p.id!==id);if(!tombPlans.includes(id)){tombPlans.push(id);saveTombPlans()}scheduleSync(3000)}
+
+function defaultWhen(lat,lon){
+  const now=Date.now(),ss=SunCalc.getTimes(new Date(),lat,lon).sunset.getTime();
+  let t=isNaN(ss)?now:ss+30*6e4;if(t<now)t=now;return Math.ceil(t/9e5)*9e5;
+}
+function anchor(){const s=plan?.points.find(p=>p.kind==='stand')||plan?.points[0];if(s)return[s.lat,s.lon];if(me)return[me.lat,me.lon];const h=hunts.find(x=>x.lat!=null);return h?[h.lat,h.lon]:IOWA}
+async function newPlan(){
+  const [lat,lon]=anchor(),when=defaultWhen(lat,lon);
+  const p={id:uid(),name:`${new Date(when).toLocaleDateString(undefined,{weekday:'long'})} night`,when,points:[],windSrc:'plan',windOnly:false,created:Date.now()};
+  await savePlan(p);plan=p;ls.set('curPlan',p.id);renderPlan(true);
+}
+function openPlanner(){
+  if(!pmap){
+    pmap=L.map('pmap').setView(anchor(),13);addLayers(pmap,true);histG=L.layerGroup().addTo(pmap);pG=L.layerGroup().addTo(pmap);
+    pmap.on('click',planDrop);
+  }
+  plan=plans.find(p=>p.id===ls.get('curPlan'))||plans[0]||null;
+  setTimeout(()=>{pmap.invalidateSize();renderPlan(true)},50);
+}
+
+/* what makes a spot a good or risky choice */
+function recentNear(lat,lon){
+  const a=alertCfg(),lim=a.mi*1609.34,since=Date.now()-a.days*864e5;
+  return hunts.filter(h=>h.lat!=null&&h.start>=since&&dist(lat,lon,h.lat,h.lon)<=lim)
+    .map(h=>({h,d:dist(lat,lon,h.lat,h.lon)})).sort((x,y)=>y.h.start-x.h.start);
+}
+function nearestPast(lat,lon){let b=null;for(const h of hunts){if(h.lat==null)continue;const d=dist(lat,lon,h.lat,h.lon);if(!b||d<b.d)b={h,d}}return b}
+function windStatus(p){
+  const w=p.wind;if(!w)return{k:'na',t:navigator.onLine?'Getting wind…':'No wind data yet'};
+  const dir=card(w.wdir),gust=w.gust!=null?`, gusts ${Math.round(w.gust)}`:'';
+  const base=`${Math.round(w.wind)} mph from ${dir}${gust}`;
+  if(!p.goodWinds?.length)return{k:'unset',t:`${base}. Set this stand's good winds.`};
+  return p.goodWinds.includes(dir)?{k:'ok',t:`Wind OK: ${base}`}:{k:'bad',t:`Bad wind: ${base}`};
+}
+const skipped=p=>plan.windOnly&&p.kind==='stand'&&windStatus(p).k==='bad';
+const routePts=()=>plan.points.filter(p=>p.kind!=='note'&&!skipped(p));
+
+async function addPoint(kind,ll){
+  const n=plan.points.filter(p=>p.kind===kind).length+1;
+  const p={id:uid(),kind,lat:+ll.lat.toFixed(6),lon:+ll.lng.toFixed(6),name:kind==='stand'?`Stand ${n}`:kind==='truck'?(n>1?`Truck ${n}`:'Truck'):'Note',goodWinds:[],notes:''};
+  plan.points.push(p);selPt=p.id;pmap.closePopup();
+  await placeChecks(p);
+}
+async function placeChecks(p){
+  if(!PL)await loadPL();
+  const a=publicAt(p.lat,p.lon);p.publicArea=a?a.AREA_NAME:null;p.publicIhap=a?!!a.ihap:null;
+  if(p.kind==='stand'){
+    const r=recentNear(p.lat,p.lon);
+    if(r.length){const x=r[0],days=Math.max(0,Math.round((Date.now()-x.h.start)/864e5));
+      toast(`Heads up: you called ${yd(x.d)} from here ${days?days+' day'+(days>1?'s':'')+' ago':'today'} (${fmtDate(x.h.start)}).`)}
+    p.wind=null;
+  }
+  await savePlan(plan);renderPlan();
+  if(p.kind==='stand')loadWinds();
+}
+
+/* local wind, fetched for each stand's own spot */
+async function windAt(lat,lon,t){
+  const u=`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=mph&timeformat=unixtime&timezone=auto&start_date=${ymd(new Date(t-864e5))}&end_date=${ymd(new Date(t+864e5))}`;
+  const r=await fetch(u);if(!r.ok)throw Error(r.status);const H=(await r.json()).hourly;
+  let i=0;H.time.forEach((x,k)=>{if(Math.abs(x*1000-t)<Math.abs(H.time[i]*1000-t))i=k});
+  return{wind:H.wind_speed_10m[i],gust:H.wind_gusts_10m[i],wdir:H.wind_direction_10m[i],for:H.time[i]*1000,at:Date.now()};
+}
+let windBusy=false;
+async function loadWinds(force){
+  if(!plan||windBusy||!navigator.onLine)return;
+  const t=plan.windSrc==='now'?Date.now():plan.when;
+  if(t>Date.now()+15*864e5){$('#pWindMsg').textContent='Wind forecasts reach about 15 days ahead.';return}
+  windBusy=true;const p0=plan;let changed=false;
+  try{for(const p of p0.points){if(p.kind!=='stand')continue;
+      if(!force&&p.wind&&Math.abs(p.wind.for-t)<36e5&&Date.now()-p.wind.at<3*36e5)continue;
+      try{p.wind=await windAt(p.lat,p.lon,t);changed=true}catch(e){}}
+  }finally{windBusy=false}
+  if(changed&&plan===p0){await savePlan(p0);renderPlan()}
+}
+
+/* forecast and moon for the night */
+async function loadPlanFc(force){
+  if(!plan)return;const s=plan.points.find(p=>p.kind==='stand')||plan.points[0];if(!s)return;
+  if(plan.when>Date.now()+15*864e5)return;
+  const fresh=plan.fc&&plan.fc.forWhen===plan.when&&Date.now()-plan.fc.at<3*36e5&&dist(s.lat,s.lon,plan.fc.lat,plan.fc.lon)<5000;
+  if((fresh&&!force)||!navigator.onLine)return;
+  const p0=plan;
+  try{const w=await getWx(s.lat,s.lon,p0.when,p0.when+2*36e5);
+    p0.fc={temp:w.temp,feels:w.feels,wind:w.wind,gust:w.gust,wdir:w.wdir,cloud:w.cloud,presInHg:w.presInHg,pres3h:w.pres3h,pres24h:w.pres24h,temp24h:w.temp24h,
+      snowDepthIn:w.snowDepthIn,snow24In:w.snow24In,precip:w.precip,hrsSincePrecip:w.hrsSincePrecip,windShift12h:w.windShift12h,wdir12hAgo:w.wdir12hAgo,
+      forWhen:p0.when,lat:s.lat,lon:s.lon,at:Date.now()};
+    await savePlan(p0);if(plan===p0)renderPlanWx()}catch(e){}
+}
+function renderPlanWx(){
+  const el=$('#pWx');if(!plan){el.innerHTML='';return}
+  const s=plan.points.find(p=>p.kind==='stand')||plan.points[0];
+  if(!s){el.innerHTML='<div style="grid-column:1/-1"><span>Drop a stand to see the forecast and moon for this night.</span></div>';return}
+  const a=astro(s.lat,s.lon,plan.when),f=plan.fc&&plan.fc.forWhen===plan.when?plan.fc:null,t=[];
+  if(f){
+    t.push([`${Math.round(f.temp)}°F`,`Feels ${Math.round(f.feels)}°, ${sg(f.temp24h)}° vs day before`]);
+    t.push([`${Math.round(f.wind)} mph ${card(f.wdir)}`,`Gusts ${Math.round(f.gust)}${f.windShift12h!=null&&Math.abs(f.windShift12h)>=60?`, shifting from ${card(f.wdir12hAgo)}`:''}`]);
+    t.push([`${f.presInHg} ${trendArrow(f.pres3h)}`,`inHg, ${sg(f.pres24h)} over 24 h`]);
+    t.push([`${f.cloud}%`,`Cloud cover${f.precip?`, ${f.precip}" precip`:''}`]);
+    t.push([`${f.snowDepthIn??0}"`,`Snow on ground, ${f.snow24In}" new in 24 h`]);
+  }else t.push(['…',plan.when>Date.now()+15*864e5?'Forecast shows up about 15 days out':'Getting forecast…']);
+  const ss=SunCalc.getTimes(new Date(plan.when),s.lat,s.lon);
+  t.push([`${a.illum}%`,`${a.phaseName}, ${a.moonUp?`up ${a.moonAlt}° in the ${a.moonDir}`:'below horizon'}`]);
+  t.push([a.moonrise?fmtTime(a.moonrise):'–',`Moonrise${a.moonset?`, sets ${fmtTime(a.moonset)}`:''}`]);
+  t.push([isNaN(ss.sunset)?'–':fmtTime(ss.sunset.getTime()),`Sunset${isNaN(ss.nauticalDusk)?'':`, dark by ${fmtTime(ss.nauticalDusk.getTime())}`}`]);
+  if(f){const ml=moonlight({astro:a,wx:f});t.push([`${ml}/100`,'Moonlight on the ground'])}
+  el.innerHTML=t.map(([b,x])=>`<div><b>${esc(b)}</b><span>${esc(x)}</span></div>`).join('');
+}
+
+/* drawing */
+function iconFor(p,n){
+  if(p.kind==='stand'){const k=windStatus(p).k,rec=recentNear(p.lat,p.lon).length;
+    return L.divIcon({className:'',html:`<div class="mk st w-${k}${skipped(p)?' skip':''}${rec?' rec':''}${selPt===p.id?' sel':''}">${n}</div>`,iconSize:[30,30],iconAnchor:[15,15]})}
+  return L.divIcon({className:'',html:`<div class="mk ${p.kind==='truck'?'tr':'nt'}${selPt===p.id?' sel':''}">${p.kind==='truck'?'P':'!'}</div>`,iconSize:[26,26],iconAnchor:[13,13]});
+}
+function drawPlanMap(fit){
+  pG.clearLayers();histG.clearLayers();
+  if(fit){const pts=plan?plan.points.map(p=>[p.lat,p.lon]):[];if(pts.length>1)pmap.fitBounds(pts,{padding:[40,40],maxZoom:16});else pmap.setView(anchor(),pts.length?15:(me||hunts.some(h=>h.lat!=null))?13:7)}
+  const a=alertCfg(),since=Date.now()-a.days*864e5;
+  for(const h of hunts){if(h.lat==null)continue;const recent=h.start>=since;
+    L.circleMarker([h.lat,h.lon],{radius:recent?6:4,color:'#fff',weight:1,fillColor:recent?'#e0524a':'#7d8a82',fillOpacity:.9})
+      .bindTooltip(`Called here ${fmtDate(h.start)}${h.coyotes.length?`, ${h.coyotes.length} seen`:''}`).on('click',planDrop).addTo(histG);
+    if(recent)L.circle([h.lat,h.lon],{radius:a.mi*1609.34,color:'#e0524a',weight:1,dashArray:'4 6',fill:false,interactive:false}).addTo(histG)}
+  if(!plan)return;
+  for(const p of plan.points){if(p.kind!=='stand'||!p.wind||skipped(p))continue;
+    const b=(p.wind.wdir+180)%360,arc=[];for(let d=-30;d<=30;d+=10)arc.push(dest(p.lat,p.lon,b+d,350));
+    L.polygon([[p.lat,p.lon],...arc],{color:'#5ab0c8',weight:1,fillOpacity:.22,interactive:false}).addTo(pG)}
+  const r=routePts();
+  if(r.length>1){L.polyline(r.map(p=>[p.lat,p.lon]),{color:'#fff',weight:2.5,dashArray:'7 7',opacity:.85,interactive:false}).addTo(pG);
+    for(let i=1;i<r.length;i++){const A=r[i-1],B=r[i];
+      L.marker([(A.lat+B.lat)/2,(A.lon+B.lon)/2],{interactive:false,icon:L.divIcon({className:'',html:`<div class="lgl">${esc(yd(dist(A.lat,A.lon,B.lat,B.lon)))}</div>`,iconSize:null})}).addTo(pG)}}
+  let n=0;
+  for(const p of plan.points){const num=p.kind==='stand'?++n:0;
+    const m=L.marker([p.lat,p.lon],{draggable:true,icon:iconFor(p,num),zIndexOffset:selPt===p.id?1000:0}).addTo(pG);
+    m.on('dragend',async()=>{const ll=m.getLatLng();p.lat=+ll.lat.toFixed(6);p.lon=+ll.lng.toFixed(6);p.wind=null;selPt=p.id;await placeChecks(p)});
+    m.on('click',()=>{selPt=p.id;renderPlan();const row=$(`[data-pt="${p.id}"]`);if(row)row.scrollIntoView({behavior:'smooth',block:'center'})})}
+}
+function renderPlanList(){
+  const el=$('#pList');if(!plan){el.innerHTML='';return}
+  if(!plan.points.length){el.innerHTML='<p class="dim">Pick + Stand, + Truck or + Note above, then tap the map to drop pins. Drag a pin to move it.</p>';$('#pTotals').textContent='';return}
+  const r=routePts(),stands=plan.points.filter(p=>p.kind==='stand');let n=0,total=0;
+  for(let i=1;i<r.length;i++)total+=dist(r[i-1].lat,r[i-1].lon,r[i].lat,r[i].lon);
+  const ok=stands.filter(p=>windStatus(p).k==='ok').length,bad=stands.filter(p=>windStatus(p).k==='bad').length;
+  $('#pTotals').textContent=`${stands.length} stand${stands.length===1?'':'s'} · route ${yd(total)} as the crow flies${stands.some(p=>p.goodWinds?.length)?` · ${ok} wind OK, ${bad} bad wind`:''}`;
+  el.innerHTML=plan.points.map((p,i)=>{
+    const num=p.kind==='stand'?++n:null,ri=r.indexOf(p),prev=ri>0?r[ri-1]:null,rows=[];
+    if(p.kind==='stand'){
+      const ws=windStatus(p),o=stands.filter(x=>x!==p).map(x=>({x,d:dist(p.lat,p.lon,x.lat,x.lon)})).sort((a,b)=>a.d-b.d)[0];
+      const rec=recentNear(p.lat,p.lon),np=nearestPast(p.lat,p.lon);
+      if(rec.length){const x=rec[0],days=Math.max(0,Math.round((Date.now()-x.h.start)/864e5));
+        rows.push(`<div class="alert">Called ${esc(yd(x.d))} from here ${days?`${days} day${days>1?'s':''} ago`:'today'} (${esc(fmtDate(x.h.start))})${rec.length>1?`, ${rec.length} times in the last ${alertCfg().days} days`:''}. Coyotes nearby may be call-shy.</div>`)}
+      rows.push(`<div class="wst w-${ws.k}">${esc(ws.t)}${p.wind?` · downwind side is ${card((p.wind.wdir+180)%360)}`:''}</div>`);
+      if(o)rows.push(`<div>Nearest planned stand: ${esc(o.x.name)}, ${esc(yd(o.d))} ${card(brg(p.lat,p.lon,o.x.lat,o.x.lon))}${o.d<800?' (close: they may hear the last stand)':''}</div>`);
+      rows.push(`<div>Nearest past stand: ${np?`${esc(fmtDate(np.h.start))}, ${esc(yd(np.d))} ${card(brg(p.lat,p.lon,np.h.lat,np.h.lon))}`:'none logged yet'}</div>`);
+    }
+    if(prev)rows.push(`<div>From ${esc(prev.name)}: ${esc(yd(dist(prev.lat,prev.lon,p.lat,p.lon)))} ${card(brg(prev.lat,prev.lon,p.lat,p.lon))}</div>`);
+    if(p.kind!=='note')rows.push(`<div>${p.publicArea?`${p.publicIhap?'IHAP walk-in':'Public'}: ${esc(p.publicArea)}`:'Not on mapped public land'}</div>`);
+    if(p.huntId){const h=hunts.find(x=>x.id===p.huntId);if(h)rows.push(`<div class="done">Hunted ${esc(fmtTime(h.start))}${h.coyotes.length?`, ${h.coyotes.length} seen`:''}</div>`)}
+    const gw=p.kind==='stand'?`<div class="gw" data-gw="${p.id}"><span class="dim">Good winds</span>${CARD.map(d=>`<button type="button" class="${p.goodWinds?.includes(d)?'on':''}" data-d="${d}">${d}</button>`).join('')}</div>`:'';
+    return `<div class="prow${selPt===p.id?' sel':''}${skipped(p)?' skip':''}" data-pt="${p.id}">
+      <div class="phead"><span class="mk ${p.kind==='stand'?'st w-'+windStatus(p).k:p.kind==='truck'?'tr':'nt'}">${p.kind==='stand'?num:p.kind==='truck'?'P':'!'}</span>
+        <input type="text" value="${esc(p.name)}" data-name="${p.id}" aria-label="Name"></div>
+      ${rows.join('')}${gw}
+      ${p.kind==='note'?`<textarea rows="2" data-notes="${p.id}" placeholder="Note">${esc(p.notes||'')}</textarea>`:''}
+      <div class="row">${p.kind==='stand'?`<button type="button" class="hot" data-start="${p.id}">Start stand here</button>`:''}
+        ${p.kind!=='note'?`<a class="btnlink" href="${dirLink(p)}" target="_blank" rel="noopener">Directions</a>`:''}
+        <button type="button" data-up="${p.id}" aria-label="Move up"${i?'':' disabled'}>↑</button><button type="button" data-down="${p.id}" aria-label="Move down"${i<plan.points.length-1?'':' disabled'}>↓</button>
+        <button type="button" class="ghost danger" data-del="${p.id}" aria-label="Remove">✕</button></div></div>`}).join('');
+}
+function renderPlan(fit){
+  $('#pSel').innerHTML=plans.length?plans.map(p=>`<option value="${esc(p.id)}"${p===plan?' selected':''}>${esc(p.name)} · ${esc(fmtDate(p.when))}</option>`).join(''):'<option>No plans yet</option>';
+  $('#pEdit').hidden=!plan;$('#pEmpty').hidden=!!plan;
+  if(plan){$('#pName').value=plan.name;$('#pWhen').value=dtLocal(plan.when);
+    $$('#pMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===pmode));
+    $$('#pSrc button').forEach(b=>b.classList.toggle('on',b.dataset.s===(plan.windSrc||'plan')));
+    $('#pWindOnly').classList.toggle('on',!!plan.windOnly);
+    $('#pWindMsg').textContent=plan.windSrc==='now'?'Showing the wind right now at each stand.':`Showing the forecast wind at each stand for ${fmtTime(plan.when)}.`;
+    const a=alertCfg();$('#aMi').value=a.mi;$('#aDays').value=a.days}
+  $('#pmap').classList.toggle('dropping',pmode!=='move');
+  if(pmap){pmap.invalidateSize();drawPlanMap(fit)}renderPlanList();renderPlanWx();
+  if(plan){loadPlanFc();loadWinds()}
+}
+async function startFromPoint(p){
+  const h=newHunt();let lat=p.lat,lon=p.lon,gps=false;
+  if(me&&me.acc<60&&dist(me.lat,me.lon,p.lat,p.lon)<400){lat=+me.lat.toFixed(6);lon=+me.lon.toFixed(6);gps=true;h.acc=Math.round(me.acc)}
+  Object.assign(h,{lat,lon,pinMoved:!gps,planId:plan.id,planPoint:p.id});
+  h.astro=astro(lat,lon,h.start);await save(h);p.huntId=h.id;await savePlan(plan);
+  openStand(h);$('#gpsMsg').textContent=gps?'Using your GPS location.':'Placed at your planned spot. Tap Use my GPS to use where your phone is.';
+  fillWx(h);checkPublic(h);
+}
+
+/* planner events */
+$('#pNew').onclick=newPlan;$('#pNew2').onclick=newPlan;
+$('#pSel').onchange=e=>{plan=plans.find(p=>p.id===e.target.value)||plan;ls.set('curPlan',plan.id);selPt=null;renderPlan(true)};
+$('#pName').onchange=e=>{plan.name=e.target.value.trim()||plan.name;savePlan(plan);renderPlan()};
+$('#pWhen').onchange=e=>{const t=fromLocal(e.target.value);if(!t)return;plan.when=t;for(const p of plan.points)p.wind=null;savePlan(plan);renderPlan()};
+$$('#pMode button').forEach(b=>b.onclick=()=>{pmode=b.dataset.m;renderPlan();if(pmode!=='move')toast(`Tap the map to drop a ${PKIND[pmode].toLowerCase()}.`)});
+$$('#pSrc button').forEach(b=>b.onclick=()=>{plan.windSrc=b.dataset.s;for(const p of plan.points)p.wind=null;savePlan(plan);renderPlan()});
+$('#pWindOnly').onclick=()=>{plan.windOnly=!plan.windOnly;savePlan(plan);renderPlan()};
+$('#pBest').onclick=()=>{
+  const pts=plan.points.filter(p=>p.kind!=='note'),notes=plan.points.filter(p=>p.kind==='note');if(pts.length<3)return toast('Add at least 3 pins first.');
+  const start=pts.find(p=>p.kind==='truck')||pts[0],rest=pts.filter(p=>p!==start),out=[start];let c=start;
+  while(rest.length){let bi=0,bd=Infinity;rest.forEach((p,i)=>{const d=dist(c.lat,c.lon,p.lat,p.lon);if(d<bd){bd=d;bi=i}});c=rest.splice(bi,1)[0];out.push(c)}
+  plan.points=[...out,...notes];savePlan(plan);renderPlan();toast('Ordered by shortest hops from '+start.name+'.')};
+$('#pRefresh').onclick=()=>{if(!navigator.onLine)return toast('No signal right now.');loadPlanFc(true);loadWinds(true);toast('Refreshing forecast and wind…')};
+$('#pDel').onclick=async e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to delete plan';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete plan'},4000);return}
+  b.dataset.armed='';b.textContent='Delete plan';await removePlan(plan.id);plan=plans[0]||null;ls.set('curPlan',plan?.id||null);renderPlan(true)};
+$('#aMi').onchange=$('#aDays').onchange=()=>{ls.set('alertCfg',JSON.stringify({mi:+$('#aMi').value,days:+$('#aDays').value}));renderPlan()};
+$('#pList').addEventListener('click',async e=>{
+  const t=e.target.closest('button');if(!t||!plan)return;const id=t.dataset.start||t.dataset.up||t.dataset.down||t.dataset.del||t.closest('[data-gw]')?.dataset.gw;
+  const i=plan.points.findIndex(p=>p.id===id),p=plan.points[i];if(!p)return;
+  if(t.dataset.start)return startFromPoint(p);
+  if(t.dataset.up&&i>0)[plan.points[i-1],plan.points[i]]=[plan.points[i],plan.points[i-1]];
+  else if(t.dataset.down&&i<plan.points.length-1)[plan.points[i+1],plan.points[i]]=[plan.points[i],plan.points[i+1]];
+  else if(t.dataset.del){if(!t.dataset.armed){t.dataset.armed='1';t.textContent='Remove?';setTimeout(()=>{t.dataset.armed='';t.textContent='✕'},3000);return}plan.points.splice(i,1)}
+  else if(t.dataset.d){p.goodWinds=p.goodWinds||[];const k=p.goodWinds.indexOf(t.dataset.d);k<0?p.goodWinds.push(t.dataset.d):p.goodWinds.splice(k,1)}
+  else return;
+  selPt=p.id;await savePlan(plan);renderPlan()});
+$('#pList').addEventListener('change',e=>{const id=e.target.dataset.name||e.target.dataset.notes,p=plan?.points.find(x=>x.id===id);if(!p)return;
+  if(e.target.dataset.name)p.name=e.target.value.trim()||p.name;else p.notes=e.target.value;savePlan(plan);renderPlan()});
+
 /* ---------- navigation ---------- */
 function show(v){
   $$('main>section').forEach(s=>s.hidden=s.id!==v);
   $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v||(v==='stand'&&b.dataset.v==='home')));
-  if(v==='home')renderHome();if(v==='map')drawMap();
-  if(v==='map'||v==='stand')startWatch();else stopWatch();
+  if(v==='home')renderHome();if(v==='map')drawMap();if(v==='plan')openPlanner();
+  if(v==='map'||v==='stand'||v==='plan')startWatch();else stopWatch();
   scrollTo(0,0);
 }
 $$('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.v!=='stand')cur=null;show(b.dataset.v)});
@@ -613,7 +908,7 @@ async function giveFile(name,text,type){
   catch(e){if(e.name==='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
-$('#expJson').onclick=()=>giveFile(`stand-log-${ymd(new Date())}.json`,JSON.stringify({app:'stand-log',version:1,exported:new Date().toISOString(),hunts},null,1),'application/json');
+$('#expJson').onclick=()=>giveFile(`stand-log-${ymd(new Date())}.json`,JSON.stringify({app:'stand-log',version:1,exported:new Date().toISOString(),hunts,plans},null,1),'application/json');
 $('#expCsv').onclick=()=>{
   const cols=['start','end','sit_min','lat','lon','gps_acc_m','pin_moved','land','public_area','temp_f','feels_f','humidity','wind_mph','gust_mph','wind_from','wind_deg','pressure_inhg','pressure_3h','pressure_12h','cloud_pct','snow_depth_in','snow_24h_in','precip_in','pressure_24h','pressure_72h','pressure_5d','temp_change_24h','temp_avg_72h','precip_24h_in','precip_72h_in','snow_72h_in','hrs_since_precip','max_gust_24h','avg_wind_24h','wind_shift_12h','temp_end_f','wind_end_mph','wind_end_from','cloud_end_pct','pressure_12h_after','temp_12h_after','precip_12h_after_in','snow_12h_after_in','cloud_12h_after','after_is_final','moon_illum','moon_phase','moon_up','moon_alt','moon_dir','moon_up_end','moonrise','moonset','moonlight_score','min_from_sunset','calls','setup','other_hunter_sign','coyotes_seen','coyotes_killed','coyote_detail','notes'];
   const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
@@ -624,7 +919,8 @@ $('#imp').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const j=JSON.parse(await f.text()),list=Array.isArray(j)?j:j.hunts;if(!Array.isArray(list))throw 0;
     let n=0;for(const h of list){if(!h||!h.id||typeof h.start!=='number')continue;const o=hunts.find(x=>x.id===h.id);if(!o||(h.updated||0)>(o.updated||0)){await req(store('readwrite').put(norm(h)));n++}}
-    scheduleSync(3000);
+    for(const q of (Array.isArray(j.plans)?j.plans:[])){if(!q||!q.id||!Array.isArray(q.points))continue;const o=plans.find(x=>x.id===q.id);if(!o||(q.updated||0)>(o.updated||0)){await req(store('readwrite','plans').put(q));n++}}
+    await loadPlans();scheduleSync(3000);
     await loadAll();toast(`${n} stand${n===1?'':'s'} restored.`);
   }catch(x){toast('That file is not a Stand Log backup.')}
   e.target.value='';
@@ -648,14 +944,14 @@ async function backfill(){
   if(!$('#home').hidden)renderHome();
 }
 (async()=>{
-  try{db=await dbOpen();await loadAll()}catch(e){$('#list').innerHTML='<p class="note warn">This browser blocked storage, so stands cannot be saved. Open the app in Safari or Chrome, not a private tab.</p>';return}
+  try{db=await dbOpen();await loadAll();await loadPlans()}catch(e){$('#list').innerHTML='<p class="note warn">This browser blocked storage, so stands cannot be saved. Open the app in Safari or Chrome, not a private tab.</p>';return}
   renderHome();
   try{if(navigator.storage?.persist){const ok=await navigator.storage.persist();$('#storeMsg').textContent=ok?'This phone has agreed to keep your log stored.':'Tip: add this app to your home screen so the phone keeps your log stored.'}}catch(e){}
   syncStatus();
   {const c=cfg(),host=location.hostname;$('#syRepo').value=c?.repo||(host.endsWith('.github.io')?`${host.split('.')[0]}/stand-log-data`:'');if(c?.token)$('#syTok').placeholder='Key saved on this phone'}
   await backfill();syncNow();
   addEventListener('online',async()=>{await backfill();syncNow()});
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stopWatch();if(syncTimer)syncNow()}else if(!$('#map').hidden||!$('#stand').hidden)startWatch()});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stopWatch();if(syncTimer)syncNow()}else if(!$('#map').hidden||!$('#stand').hidden||!$('#plan').hidden)startWatch()});
   loadPL();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();

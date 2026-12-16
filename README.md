@@ -10,6 +10,12 @@ A phone web app for logging night coyote calling stands.
 - Flags how often you've hunted within half a mile in the last 30 days.
 - Map view shows every stand, colored by result, plus your live location (blue dot) and Iowa DNR public hunting areas and IHAP walk-in areas (tap one for its name). Those boundaries are saved on the phone, refreshed monthly, and work without signal. When your stand pin lands inside one, the stand is marked public and the area name is saved.
 - Satellite tiles you've viewed are cached for use without signal.
+- **Plan tab:** make a plan for a night, drop stand, truck and note pins (drag to move), and get:
+  - a numbered route with leg and total distances (straight line), a Best order button, and a Directions link to Apple or Google Maps for each pin;
+  - for each stand: distance to the nearest planned stand and the nearest stand you've logged, whether it's on mapped public land, and an alert if you called within 1 mile in the last 14 days (both adjustable);
+  - the local wind at each stand (forecast for the plan time, or right now), a shaded downwind zone on the map, and a wind filter: mark each stand's good winds and switch on "Wind-ready stands only" to drop bad-wind stands from the route;
+  - the night's forecast, pressure trend, sunset, moon phase, moonrise and moonset;
+  - "Start stand here" to begin logging at a planned stand.
 - Data lives on the phone (IndexedDB). Back up as JSON or export CSV from the Data tab.
 - Optional sync: paste a fine-grained GitHub token (Contents: read and write, one private repository) in the Data tab and the app keeps `stand-log.json` in that repository up to date a few seconds after each change. Edits merge by stand (newest wins) and deletions carry over, so two phones can share one log. The token is stored only in the phone's browser storage and is only sent to api.github.com.
 
