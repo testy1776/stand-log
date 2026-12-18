@@ -108,7 +108,15 @@ button:disabled{opacity:.35}
 .pm{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pm button{min-height:40px}
 .nightbtn{min-height:40px;padding:6px 12px;border-radius:8px;border:0;background:#fff;color:#1b1f1c;font:600 15px Barlow,sans-serif;box-shadow:0 1px 5px #0006}
 .nightbtn.on{background:#5ad17a;color:#08130b}
-#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:1000;font-weight:600;max-width:90vw}
+.pinpop .leaflet-popup-content{margin:10px 12px;overflow-y:auto}.pinpop .leaflet-popup-content-wrapper{border-radius:12px;background:var(--panel);color:var(--ink)}.pinpop .leaflet-popup-tip{background:var(--panel)}.pinpop .btnlink{color:var(--ink)}.pinpop a.leaflet-popup-close-button{font-size:22px;width:30px;height:30px;color:var(--dim)}
+.popcard .prow{margin:0;border:0;padding:0;background:none;font-size:14px;line-height:1.35}.popcard .prow>div{margin:2px 0}
+.popcard .phead input{font-size:16px;padding:7px 9px}.popcard .gw{gap:4px;margin-top:6px}.popcard .gw span{flex-basis:100%;margin:0}
+.popcard .gw button{flex:1 1 0;min-width:0;min-height:40px;padding:0}.popcard .row{gap:6px;margin:8px 0 0}.popcard .row button,.popcard .btnlink{min-height:40px;padding:6px 10px}
+.pinsheet{position:fixed;left:8px;right:8px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:950;max-width:520px;margin:0 auto;display:flex;flex-direction:column;max-height:min(56vh,460px);background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 -6px 28px #000d}
+.pinsheet[hidden]{display:none}.pinsheet .popcard{overflow-y:auto;overscroll-behavior:contain;padding:10px 12px 12px}.pinsheet .phead{padding-right:42px}
+.pinsheetx{position:absolute;top:8px;right:8px;z-index:1;min-height:40px;min-width:40px;padding:0;border-radius:50%;font-size:18px}
+@media (min-width:700px){#pmap{height:min(64vh,600px)}}
+#toast{pointer-events:none;position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:1000;font-weight:600;max-width:90vw}
 @media (prefers-reduced-motion:no-preference){button{transition:background .15s}}
 </style>
 </head>
@@ -170,7 +178,7 @@ button:disabled{opacity:.35}
     <div class="row2"><label>Name <input type="text" id="pName"></label><label>When <input type="datetime-local" id="pWhen"></label></div>
     <div class="seg4" id="pMode"><button data-m="move">Move map</button><button data-m="stand">+ Stand</button><button data-m="truck">+ Truck</button><button data-m="note">+ Note</button></div>
     <div id="pmap" class="map"></div>
-    <p class="dim" style="margin:6px 0 0">Tap a pin to see its details. Press and hold a pin to move or delete it.</p>
+    <p class="dim" style="margin:6px 0 0">Tap a pin to see its details and set its good winds. Press and hold a pin to move or delete it.</p>
     <div class="legend"><span><i class="sq" style="background:#5ab0c8"></i>Downwind of stand</span><span><i style="background:#e0524a"></i>Called recently</span><span><i style="background:#7d8a82"></i>Older stand</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public</span><span><i class="sq" style="background:#c38bff"></i>IHAP</span></div>
     <div class="seg plf"><button data-f="all">All public land</button><button data-f="night">Night-friendly only</button></div>
     <h3>Wind at your stands</h3>
@@ -216,6 +224,7 @@ button:disabled{opacity:.35}
 </main>
 
 <nav><button data-v="home" class="on">Log</button><button data-v="plan">Plan</button><button data-v="map">Map</button><button data-v="more">Data</button></nav>
+<div id="pinSheet" class="pinsheet" role="dialog" aria-label="Pin details" hidden><button type="button" class="pinsheetx ghost" data-closecard aria-label="Close">✕</button><div class="popcard"></div></div>
 <div id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -677,7 +686,9 @@ function renderHome(){
 /* ---------- hunt planner ---------- */
 let plans=[],plan=null,pmap=null,pG=null,histG=null,pmode='move',selPt=null,lastDrop=0;
 // taps on the map, on public land or on old stands all drop a pin while a + mode is on
-function planDrop(e){if(pmode==='move'||!plan||Date.now()-lastDrop<400)return false;lastDrop=Date.now();if(e.originalEvent)L.DomEvent.stop(e.originalEvent);addPoint(pmode,e.latlng);return true}
+// a tap that only closes an open popup shouldn't also drop a pin
+let popClosed=0;
+function planDrop(e){if(pmode==='move'||!plan||Date.now()-lastDrop<400||Date.now()-popClosed<350)return false;lastDrop=Date.now();if(e.originalEvent)L.DomEvent.stop(e.originalEvent);addPoint(pmode,e.latlng);return true}
 const PKIND={stand:'Stand',truck:'Truck',note:'Note'};
 const yd=m=>m<400?`${Math.round(m*1.0936)} yd`:`${(m/1609.34).toFixed(m<16093?1:0)} mi`;
 const brg=(a,b,c,d)=>{const r=Math.PI/180,y=Math.sin((d-b)*r)*Math.cos(c*r),x=Math.cos(a*r)*Math.sin(c*r)-Math.sin(a*r)*Math.cos(c*r)*Math.cos((d-b)*r);return(Math.atan2(y,x)/r+360)%360};
@@ -705,7 +716,8 @@ async function newPlan(){
 function openPlanner(){
   if(!pmap){
     pmap=L.map('pmap').setView(anchor(),13);addLayers(pmap,true);histG=L.layerGroup().addTo(pmap);pG=L.layerGroup().addTo(pmap);
-    pmap.on('click',planDrop);
+    pmap.on('click',planDrop);pmap.on('popupclose',()=>{popClosed=Date.now()});
+    pmap.on('preclick',()=>{if(sheetOpen()){closePinCard();popClosed=Date.now()}});
   }
   plan=plans.find(p=>p.id===ls.get('curPlan'))||plans[0]||null;
   setTimeout(()=>{pmap.invalidateSize();renderPlan(true)},50);
@@ -829,7 +841,7 @@ function drawPlanMap(fit){
     m.on('dragend',async()=>{const ll=m.getLatLng();p.lat=+ll.lat.toFixed(6);p.lon=+ll.lng.toFixed(6);p.wind=null;selPt=p.id;movingPt=null;await placeChecks(p);toast(`${p.name} moved.`)});
     const el=m.getElement();longPress(el,()=>openPinMenu(p,m));
     if(movingPt===p.id){m.dragging.enable();el.firstChild?.classList.add('moving')}
-    m.on('click',()=>{if(el._lp())return;selPt=p.id;renderPlan();const row=$(`[data-pt="${p.id}"]`);if(row)row.scrollIntoView({behavior:'smooth',block:'center'})})}
+    m.on('click',()=>{if(el._lp())return;selPt=p.id;renderPlan();openPinCard(p)})}
 }
 const pinMarks=new Map();let movingPt=null;
 function longPress(el,fn){
@@ -859,7 +871,7 @@ document.addEventListener('click',async e=>{
     toast('Drag the pin to its new spot.');return}
   if(b.dataset.pm==='del'){if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to delete';return}
     pmap.closePopup();plan.points=plan.points.filter(x=>x!==p);if(selPt===p.id)selPt=null;await savePlan(plan);renderPlan();toast(`${p.name} deleted.`);return}
-  if(b.dataset.pm==='info'){pmap.closePopup();renderPlan();const row=$(`[data-pt="${p.id}"]`);if(row)row.scrollIntoView({behavior:'smooth',block:'center'})}
+  if(b.dataset.pm==='info'){pmap.closePopup();renderPlan();openPinCard(p)}
 });
 function renderPlanList(){
   const el=$('#pList');if(!plan){el.innerHTML='';return}
@@ -868,8 +880,12 @@ function renderPlanList(){
   for(let i=1;i<r.length;i++)total+=dist(r[i-1].lat,r[i-1].lon,r[i].lat,r[i].lon);
   const ok=stands.filter(p=>windStatus(p).k==='ok').length,bad=stands.filter(p=>windStatus(p).k==='bad').length;
   $('#pTotals').textContent=`${stands.length} stand${stands.length===1?'':'s'} · route ${yd(total)} as the crow flies${stands.some(p=>p.goodWinds?.length)?` · ${ok} wind OK, ${bad} bad wind`:''}`;
-  el.innerHTML=plan.points.map((p,i)=>{
-    const num=p.kind==='stand'?++n:null,ri=r.indexOf(p),prev=ri>0?r[ri-1]:null,rows=[];
+  el.innerHTML=plan.points.map((p,i)=>pointCard(p,i,p.kind==='stand'?++n:null,r,stands)).join('');
+  refreshPinCard();
+}
+// One pin's details: used for its box under the map and for the popup when you tap the pin
+function pointCard(p,i,num,r=routePts(),stands=plan.points.filter(x=>x.kind==='stand'),inPopup=false){
+    const ri=r.indexOf(p),prev=ri>0?r[ri-1]:null,rows=[];
     if(p.kind==='stand'){
       const ws=windStatus(p),o=stands.filter(x=>x!==p).map(x=>({x,d:dist(p.lat,p.lon,x.lat,x.lon)})).sort((a,b)=>a.d-b.d)[0];
       const rec=recentNear(p.lat,p.lon),np=nearestPast(p.lat,p.lon);
@@ -883,15 +899,54 @@ function renderPlanList(){
     if(p.kind!=='note'){const a=PL&&publicAt(p.lat,p.lon),r=a&&nightRule(a,plan.when);rows.push(a?`<div>${a.ihap?'IHAP walk-in':'Public'}: ${esc(a.AREA_NAME)}</div><div class="night n-${r.k}">${r.k==='ok'?'Night: OK':r.k==='no'?'Night: no':'Night: check'} · ${esc(r.t)}</div>`:'<div>Not on mapped public land</div>')}
     if(p.huntId){const h=hunts.find(x=>x.id===p.huntId);if(h)rows.push(`<div class="done">Hunted ${esc(fmtTime(h.start))}${h.coyotes.length?`, ${h.coyotes.length} seen`:''}</div>`)}
     const gw=p.kind==='stand'?`<div class="gw" data-gw="${p.id}"><span class="dim">Good winds</span>${CARD.map(d=>`<button type="button" class="${p.goodWinds?.includes(d)?'on':''}" data-d="${d}">${d}</button>`).join('')}</div>`:'';
-    return `<div class="prow${selPt===p.id?' sel':''}${skipped(p)?' skip':''}" data-pt="${p.id}">
+    return `<div class="prow${selPt===p.id&&!inPopup?' sel':''}${skipped(p)?' skip':''}" data-pt="${p.id}">
       <div class="phead"><span class="mk ${p.kind==='stand'?'st w-'+windStatus(p).k:p.kind==='truck'?'tr':'nt'}">${p.kind==='stand'?num:p.kind==='truck'?'P':'!'}</span>
         <input type="text" value="${esc(p.name)}" data-name="${p.id}" aria-label="Name"></div>
       ${rows.join('')}${gw}
       ${p.kind==='note'?`<textarea rows="2" data-notes="${p.id}" placeholder="Note">${esc(p.notes||'')}</textarea>`:''}
-      <div class="row">${p.kind==='stand'?`<button type="button" class="hot" data-start="${p.id}">Start stand here</button>`:''}
+      <div class="row">${p.kind==='stand'?`<button type="button" class="hot" data-start="${p.id}">Start stand here</button>`:''}${inPopup?`<button type="button" data-movept="${p.id}">Move pin</button>`:''}
         ${p.kind!=='note'?`<a class="btnlink" href="${dirLink(p)}" target="_blank" rel="noopener">Directions</a>`:''}
         <button type="button" data-up="${p.id}" aria-label="Move up"${i?'':' disabled'}>↑</button><button type="button" data-down="${p.id}" aria-label="Move down"${i<plan.points.length-1?'':' disabled'}>↓</button>
-        <button type="button" class="ghost danger" data-del="${p.id}" aria-label="Remove">✕</button></div></div>`}).join('');
+        <button type="button" class="ghost danger" data-del="${p.id}" aria-label="Remove">${inPopup?'Delete pin':'✕'}</button></div></div>`;
+}
+// Tapping a pin shows the same details as its box below the map.
+// Phones get a sheet along the bottom of the screen (a popup would cover the whole map); wide screens get a popup on the pin.
+let cardPopup=null,cardPt=null;
+const standNum=p=>p.kind==='stand'?plan.points.filter(x=>x.kind==='stand').indexOf(p)+1:null;
+const cardHTML=p=>pointCard(p,plan.points.indexOf(p),standNum(p),undefined,undefined,true);
+const sheetOpen=()=>!$('#pinSheet').hidden;
+function openPinCard(p){
+  if(!pmap||!plan)return;cardPt=p.id;
+  if(innerWidth>=700){
+    $('#pinSheet').hidden=true;const sz=pmap.getSize();
+    cardPopup=L.popup({className:'pinpop',maxWidth:360,minWidth:320,maxHeight:Math.max(200,sz.y-90),autoPanPaddingTopLeft:[56,12],autoPanPaddingBottomRight:[64,12],offset:[0,-12]})
+      .setLatLng([p.lat,p.lon]).setContent(`<div class="popcard">${cardHTML(p)}</div>`).openOn(pmap);
+    return}
+  if(cardPopup&&pmap.hasLayer(cardPopup))pmap.closePopup(cardPopup);
+  const sh=$('#pinSheet'),body=sh.querySelector('.popcard');body.innerHTML=cardHTML(p);sh.hidden=false;body.scrollTop=0;
+  showPinAboveSheet(p);
+}
+// keeps the tapped pin on screen above the sheet
+function showPinAboveSheet(p){
+  const top=$('#pinSheet').getBoundingClientRect().top;let r=$('#pmap').getBoundingClientRect();
+  if(r.top<0||top-r.top<170){scrollBy(0,r.top-8);r=$('#pmap').getBoundingClientRect()}
+  const vis=Math.min(r.bottom,top)-r.top,y=pmap.latLngToContainerPoint([p.lat,p.lon]).y;
+  if(y<40||y>vis-40)pmap.panBy([0,y-vis/2]);
+}
+function refreshPinCard(){
+  if(!cardPt||!pmap)return;
+  const p=plan?.points.find(x=>x.id===cardPt);if(!p){closePinCard();return}
+  const box=sheetOpen()?$('#pinSheet .popcard'):cardPopup&&pmap.hasLayer(cardPopup)?cardPopup.getElement()?.querySelector('.leaflet-popup-content'):null;
+  if(!box)return;
+  if(box.contains(document.activeElement)&&document.activeElement.matches('input,textarea'))return; // don't wipe what you're typing
+  const y=box.scrollTop;
+  if(sheetOpen())box.innerHTML=cardHTML(p);
+  else{cardPopup.setLatLng([p.lat,p.lon]).setContent(`<div class="popcard">${cardHTML(p)}</div>`)}
+  const nb=sheetOpen()?box:cardPopup.getElement()?.querySelector('.leaflet-popup-content');if(nb)nb.scrollTop=y;
+}
+function closePinCard(){
+  cardPt=null;$('#pinSheet').hidden=true;
+  if(cardPopup&&pmap?.hasLayer(cardPopup))pmap.closePopup(cardPopup);
 }
 // Orders the route so each hop goes to a nearby pin and the total walk is as short as possible:
 // start at the truck (or the first pin), take the nearest pin each time, then untangle crossings (2-opt).
@@ -949,22 +1004,27 @@ $('#pRefresh').onclick=()=>{if(!navigator.onLine)return toast('No signal right n
 $('#pDel').onclick=async e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to delete plan';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete plan'},4000);return}
   b.dataset.armed='';b.textContent='Delete plan';await removePlan(plan.id);plan=plans[0]||null;ls.set('curPlan',plan?.id||null);renderPlan(true)};
 $('#aMi').onchange=$('#aDays').onchange=()=>{ls.set('alertCfg',JSON.stringify({mi:+$('#aMi').value,days:+$('#aDays').value}));renderPlan()};
-$('#pList').addEventListener('click',async e=>{
-  const t=e.target.closest('button');if(!t||!plan)return;const id=t.dataset.start||t.dataset.up||t.dataset.down||t.dataset.del||t.closest('[data-gw]')?.dataset.gw;
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('button');if(t?.dataset.closecard!==undefined&&t.closest('#pinSheet'))return closePinCard();
+  if(!t||!plan||!t.closest('#pList,.popcard'))return;const inPop=!!t.closest('.popcard');
+  const id=t.dataset.start||t.dataset.up||t.dataset.down||t.dataset.del||t.dataset.movept||t.closest('[data-gw]')?.dataset.gw;
   const i=plan.points.findIndex(p=>p.id===id),p=plan.points[i];if(!p)return;
-  if(t.dataset.start)return startFromPoint(p);
+  if(t.dataset.start){closePinCard();return startFromPoint(p)}
+  if(t.dataset.movept){closePinCard();movingPt=p.id;const m=pinMarks.get(p.id);if(m){m.dragging.enable();m.getElement().firstChild?.classList.add('moving')}toast('Drag the pin to its new spot.');return}
   if((t.dataset.up||t.dataset.down)&&plan.autoOrder!==false){plan.autoOrder=false;toast('Auto order turned off so your order sticks. Tap Auto order to turn it back on.')}
   if(t.dataset.up&&i>0)[plan.points[i-1],plan.points[i]]=[plan.points[i],plan.points[i-1]];
   else if(t.dataset.down&&i<plan.points.length-1)[plan.points[i+1],plan.points[i]]=[plan.points[i],plan.points[i+1]];
-  else if(t.dataset.del){if(!t.dataset.armed){t.dataset.armed='1';t.textContent='Remove?';setTimeout(()=>{t.dataset.armed='';t.textContent='✕'},3000);return}plan.points.splice(i,1)}
+  else if(t.dataset.del){if(!t.dataset.armed){const was=t.textContent;t.dataset.armed='1';t.textContent=inPop?'Tap again to delete':'Remove?';setTimeout(()=>{t.dataset.armed='';t.textContent=was},3000);return}
+    plan.points.splice(i,1);if(inPop)closePinCard();toast(`${p.name} deleted.`)}
   else if(t.dataset.d){p.goodWinds=p.goodWinds||[];const k=p.goodWinds.indexOf(t.dataset.d);k<0?p.goodWinds.push(t.dataset.d):p.goodWinds.splice(k,1)}
   else return;
   selPt=p.id;await savePlan(plan);renderPlan()});
-$('#pList').addEventListener('change',e=>{const id=e.target.dataset.name||e.target.dataset.notes,p=plan?.points.find(x=>x.id===id);if(!p)return;
+document.addEventListener('change',e=>{if(!e.target.closest('#pList,.popcard'))return;const id=e.target.dataset.name||e.target.dataset.notes,p=plan?.points.find(x=>x.id===id);if(!p)return;
   if(e.target.dataset.name)p.name=e.target.value.trim()||p.name;else p.notes=e.target.value;savePlan(plan);renderPlan()});
 
 /* ---------- navigation ---------- */
 function show(v){
+  if(v!=='plan'&&cardPt)closePinCard();
   $$('main>section').forEach(s=>s.hidden=s.id!==v);
   $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v||(v==='stand'&&b.dataset.v==='home')));
   if(v==='home')renderHome();if(v==='map')drawMap();if(v==='plan')openPlanner();
