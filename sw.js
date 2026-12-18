@@ -1,4 +1,4 @@
-const SHELL = 'standlog-v9';
+const SHELL = 'standlog-v10';
 const TILES = 'standlog-tiles';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
@@ -23,7 +23,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.hostname.endsWith('open-meteo.com') || url.hostname === 'api.github.com' || url.hostname === 'programs.iowadnr.gov') return; // live data; the page caches what it needs
+  if (url.hostname.endsWith('open-meteo.com') || url.hostname === 'api.github.com' || url.hostname === 'programs.iowadnr.gov' || url.hostname === 'gisblue.mdc.mo.gov' || url.hostname === 'services.arcgis.com') return; // live data; the page caches what it needs
 
   // Map tiles: cache first, so places you've viewed work without signal.
   if (url.hostname === 'server.arcgisonline.com' || url.hostname === 'tile.openstreetmap.org') {
