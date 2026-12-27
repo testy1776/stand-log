@@ -82,6 +82,7 @@ nav button.on{color:var(--hot)}
 table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
 .days th,.days td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}.days th{color:var(--dim);font-weight:600;font-size:13px}
 #pmap{height:min(58vh,520px)}
+#twInfo .legend{margin:6px 0 0}.twk{font-size:18px;line-height:1;margin-right:4px;color:#fff}.twk.t{color:#ff9d2e}
 #pBest.on{border-color:#5ad17a;color:#5ad17a}
 .row select{width:auto;flex:1;margin:0}#pmap.dropping{outline:2px solid var(--hot);outline-offset:-2px;cursor:crosshair}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -178,6 +179,8 @@ button:disabled{opacity:.35}
     <div class="row2"><label>Name <input type="text" id="pName"></label><label>When <input type="datetime-local" id="pWhen"></label></div>
     <div class="seg4" id="pMode"><button data-m="move">Move map</button><button data-m="stand">+ Stand</button><button data-m="truck">+ Truck</button><button data-m="note">+ Note</button></div>
     <div id="pmap" class="map"></div>
+    <div class="seg" id="pLayers" style="margin:8px 0"><button id="pTopo" aria-pressed="false">Topo map</button><button id="pTw" aria-pressed="false">Terrain wind</button></div>
+    <div id="twInfo" class="note" hidden><span id="twMsg" role="status"></span><div class="legend" id="twKey"><span><b class="twk">↑</b>Blowing this way, longer is faster</span><span><b class="twk t">↑</b>Turned 30° or more by the ground</span></div></div>
     <p class="dim" style="margin:6px 0 0">Tap a pin to see its details and set its good winds. Press and hold a pin to move or delete it.</p>
     <div class="legend"><span><i class="sq" style="background:#5ab0c8"></i>Downwind of stand</span><span><i style="background:#e0524a"></i>Called recently</span><span><i style="background:#7d8a82"></i>Older stand</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public</span><span><i class="sq" style="background:#c38bff"></i>Walk-in (IHAP, MRAP)</span></div>
     <div class="seg plf"><button data-f="all">All public land</button><button data-f="night">Night-friendly only</button></div>
@@ -573,9 +576,11 @@ function addLayers(m,interactive){
   const lab=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});
   const roads=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});
   const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+  // USGS paper topo maps with contour lines. Real tiles stop at zoom 15, so closer zooms stretch them.
+  const topo=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/USA_Topo_Maps/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:15,attribution:'Topo © USGS, National Geographic, Esri'});
   const satG=L.layerGroup([sat,roads,lab]).addTo(m);
   const pub=L.layerGroup().addTo(m);
-  L.control.layers({'Satellite':satG,'Street':osm},{'Public hunting land':pub},{position:'topright'}).addTo(m);
+  L.control.layers({'Satellite':satG,'Topo':topo,'Street':osm},{'Public hunting land':pub},{position:'topright'}).addTo(m);
   m.attributionControl.setPrefix('Leaflet');
   plLayers.push({g:pub,i:interactive});loadPL().then(fc=>{if(fc)pub.addLayer(plLayer(fc,interactive))});
   const Loc=L.Control.extend({onAdd(){const b=L.DomUtil.create('button','locbtn');b.type='button';b.title='Show my location';b.setAttribute('aria-label','Show my location');b.textContent='◎';
@@ -584,6 +589,7 @@ function addLayers(m,interactive){
   const Night=L.Control.extend({onAdd(){const b=L.DomUtil.create('button','nightbtn');b.type='button';b.textContent='Night-friendly only';b.classList.toggle('on',plFilter()==='night');
     L.DomEvent.disableClickPropagation(b);b.onclick=()=>setPLFilter(plFilter()==='night'?'all':'night');return b}});
   new Night({position:'bottomleft'}).addTo(m);
+  return{satG,osm,topo};
 }
 /* ---------- public hunting land in Iowa and Missouri, kept on the phone for use without signal ---------- */
 const PL_URL='https://programs.iowadnr.gov/geospatial/rest/services/Recreation/Recreation/MapServer/9/query?where=1%3D1&outFields=AREA_NAME,MANAGE,OWNER,Acres,County,NOTES&outSR=4326&maxAllowableOffset=0.00008&geometryPrecision=5&resultRecordCount=2000&f=geojson';
@@ -778,8 +784,9 @@ async function newPlan(){
 }
 function openPlanner(){
   if(!pmap){
-    pmap=L.map('pmap').setView(anchor(),13);addLayers(pmap,true);histG=L.layerGroup().addTo(pmap);pG=L.layerGroup().addTo(pmap);
+    pmap=L.map('pmap').setView(anchor(),13);pBase=addLayers(pmap,true);histG=L.layerGroup().addTo(pmap);pG=L.layerGroup().addTo(pmap);
     pmap.on('click',planDrop);pmap.on('popupclose',()=>{popClosed=Date.now()});
+    initPlanLayers();
     pmap.on('preclick',()=>{if(sheetOpen()){closePinCard();popClosed=Date.now()}});
   }
   plan=plans.find(p=>p.id===ls.get('curPlan'))||plans[0]||null;
@@ -824,10 +831,10 @@ async function placeChecks(p){
 
 /* local wind, fetched for each stand's own spot */
 async function windAt(lat,lon,t){
-  const u=`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=mph&timeformat=unixtime&timezone=auto&start_date=${ymd(new Date(t-864e5))}&end_date=${ymd(new Date(t+864e5))}`;
-  const r=await fetch(u);if(!r.ok)throw Error(r.status);const H=(await r.json()).hourly;
+  const u=`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover&wind_speed_unit=mph&timeformat=unixtime&timezone=auto&start_date=${ymd(new Date(t-864e5))}&end_date=${ymd(new Date(t+864e5))}`;
+  const r=await fetch(u);if(!r.ok)throw Object.assign(Error('Weather service said '+r.status),{status:r.status});const H=(await r.json()).hourly;
   let i=0;H.time.forEach((x,k)=>{if(Math.abs(x*1000-t)<Math.abs(H.time[i]*1000-t))i=k});
-  return{wind:H.wind_speed_10m[i],gust:H.wind_gusts_10m[i],wdir:H.wind_direction_10m[i],for:H.time[i]*1000,at:Date.now()};
+  return{wind:H.wind_speed_10m[i],gust:H.wind_gusts_10m[i],wdir:H.wind_direction_10m[i],cloud:H.cloud_cover?.[i]??null,for:H.time[i]*1000,at:Date.now()};
 }
 let windBusy=false;
 async function loadWinds(force){
@@ -840,6 +847,148 @@ async function loadWinds(force){
       try{p.wind=await windAt(p.lat,p.lon,t);changed=true}catch(e){}}
   }finally{windBusy=false}
   if(changed&&plan===p0){await savePlan(p0);renderPlan()}
+}
+
+/* ---------- terrain wind (estimate) ----------
+   One forecast wind for the area, adjusted on the phone for the shape of the land:
+   1. air is conserved in a layer over the ground, so it speeds up over ridges and bends around high ground
+   2. ground just downwind of a rise is sheltered; on calm clear nights low ground is partly cut off from the wind
+   3. slope flow: cold air drains downhill at night, warm air drifts uphill in the sun (Mahrt 1982 style) */
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const TW_MINZ=13,TW_STEP=46,TW_NEAR=8000,DEM_URL='https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
+let pBase=null,twOn=false,twLayer=null,twTimer=null,twRun=0;
+const demTiles=new Map(),twWx=new Map();
+function demTile(z,x,y){
+  const k=`${z}/${x}/${y}`;let p=demTiles.get(k);
+  if(!p){
+    p=(async()=>{const r=await fetch(`${DEM_URL}/${k}.png`);if(!r.ok)throw Error('Elevation '+r.status);
+      const im=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+      const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+      const d=g.getImageData(0,0,256,256).data,h=new Float32Array(65536);
+      for(let i=0;i<65536;i++)h[i]=d[i*4]*256+d[i*4+1]+d[i*4+2]/256-32768;return h})();
+    p.catch(()=>demTiles.delete(k));demTiles.set(k,p);
+    if(demTiles.size>80)demTiles.delete(demTiles.keys().next().value);
+  }
+  return p;
+}
+/* square-cell elevation grid (row 0 = north) covering a box given in zoom-0 world pixels */
+async function demGrid(x0,y0,x1,y1,mPerPx0){
+  const wM=(x1-x0)*mPerPx0,hM=(y1-y0)*mPerPx0,cell=Math.max(15,Math.max(wM,hM)/150),nx=Math.ceil(wM/cell)+1,ny=Math.ceil(hM/cell)+1;
+  const z=clamp(Math.ceil(Math.log2(mPerPx0/(cell*.7))),10,15),k=2**z,step=cell/mPerPx0*k,X0=x0*k,Y0=y0*k,n=2**z;
+  const need=new Map();
+  for(let ty=Math.floor((Y0-1)/256);ty<=Math.floor((Y0+ny*step+1)/256);ty++)for(let tx=Math.floor((X0-1)/256);tx<=Math.floor((X0+nx*step+1)/256);tx++)
+    if(ty>=0&&ty<n)need.set(tx+','+ty,demTile(z,((tx%n)+n)%n,ty));
+  const got=new Map(await Promise.all([...need].map(async([a,p])=>[a,await p])));
+  const px=(x,y)=>{const tx=Math.floor(x/256),ty=Math.floor(y/256);return got.get(tx+','+ty)[(y-ty*256)*256+x-tx*256]};
+  const h=new Float32Array(nx*ny);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=X0+i*step-.5,y=Y0+j*step-.5,a=Math.floor(x),b=Math.floor(y),f=x-a,g=y-b;
+    h[j*nx+i]=(px(a,b)*(1-f)+px(a+1,b)*f)*(1-g)+(px(a,b+1)*(1-f)+px(a+1,b+1)*f)*g}
+  return{h,nx,ny,cell,x0,y0,step0:cell/mPerPx0};
+}
+/* separable pass over rows then columns: running mean, max or min within r cells */
+function boxPass(a,nx,ny,r,op){
+  const line=(src,n,at)=>{const out=new Float32Array(n);
+    for(let i=0;i<n;i++){let v=op==='mean'?0:src[at(i)],c=0;for(let k=Math.max(0,i-r);k<=Math.min(n-1,i+r);k++){const q=src[at(k)];if(op==='mean'){v+=q;c++}else v=op==='max'?Math.max(v,q):Math.min(v,q)}
+      out[i]=op==='mean'?v/c:v}return out};
+  const o=new Float32Array(a);
+  for(let j=0;j<ny;j++)o.set(line(o,nx,i=>j*nx+i),j*nx);
+  for(let i=0;i<nx;i++)line(o,ny,j=>j*nx+i).forEach((v,j)=>o[j*nx+i]=v);
+  return o;
+}
+/* wx: wind mph, wdir deg from, cloud %, sunAlt deg. Returns east (u) and south (v) wind in mph per cell. */
+function terrainWind(G,wx){
+  const{nx,ny,cell}=G,N=nx*ny,MS=.44704,U=wx.wind*MS,to=(wx.wdir+180)*Math.PI/180,ex=Math.sin(to),ey=-Math.cos(to);
+  const r1=Math.max(1,Math.round(30/cell)),r5=Math.max(2,Math.round(500/cell));
+  const h=boxPass(boxPass(G.h,nx,ny,r1,'mean'),nx,ny,r1,'mean'); // drop ditches and road grades
+  const mean=boxPass(boxPass(h,nx,ny,r5,'mean'),nx,ny,r5>>1,'mean'),top=boxPass(h,nx,ny,r5,'max'),bot=boxPass(h,nx,ny,r5,'min');
+  const clear=1-.75*(wx.cloud??50)/100,night=clamp((3-wx.sunAlt)/6,0,1),day=clamp(wx.sunAlt/10,0,1)*Math.sin(Math.max(0,wx.sunAlt)*Math.PI/180);
+  const light=clamp(1-(U-2)/3,0,1),stab=night*clear*light; // slope winds fade out as the forecast goes from about 4 to 11 mph
+  // layer of air that has to get past the hills: thin when the night is still, deep when it's windy or sunny
+  const d0=250-170*stab,D=new Float32Array(N);for(let i=0;i<N;i++)D[i]=clamp(d0+mean[i]-h[i],.35*d0,2*d0);
+  // solve div(D(u0+grad p))=0 for p
+  const p=new Float32Array(N),W=1.9;
+  if(U>.05)for(let it=0;it<220;it++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const c=j*nx+i;
+    const e=(D[c]+D[c+1])/2,w=(D[c]+D[c-1])/2,s=(D[c]+D[c+nx])/2,n=(D[c]+D[c-nx])/2;
+    p[c]+=W*((e*p[c+1]+w*p[c-1]+s*p[c+nx]+n*p[c-nx]+U*cell*(ex*(e-w)+ey*(s-n)))/(e+w+s+n)-p[c])}
+  const u=new Float32Array(N),v=new Float32Array(N),reach=Math.max(2,Math.round(400/cell));
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const c=j*nx+i,L=i?c-1:c,R=i<nx-1?c+1:c,T=j?c-nx:c,B=j<ny-1?c+nx:c,sx=(R-L)*cell,sy=(B-T)/nx*cell;
+    let a=U*ex+(p[R]-p[L])/sx,b=U*ey+(p[B]-p[T])/sy;
+    const lim=Math.hypot(a,b);if(lim>1.8*U&&lim>0){a*=1.8*U/lim;b*=1.8*U/lim}
+    let rise=0;for(let k=1;k<=reach;k++){const x=Math.round(i-ex*k),y=Math.round(j-ey*k);if(x<0||y<0||x>=nx||y>=ny)break;rise=Math.max(rise,(h[y*nx+x]-h[c])/(k*cell))}
+    const f=(1-.55*clamp((rise-.04)/.2,0,1))*(1-.5*stab*clamp((mean[c]-h[c])/25,0,1));a*=f;b*=f;
+    // slope flow speed = cube root(heat flux x g x drop / (air heat capacity x temp x drag))
+    const gx=(h[R]-h[L])/sx,gy=(h[B]-h[T])/sy,g=Math.hypot(gx,gy);
+    if(g>1e-4){const w=clamp(g/.03,0,1)*light,sp=(q,dz)=>Math.cbrt(q*9.81*Math.max(0,dz)/(1.2*1005*280*.08))*w;
+      const S=sp(150*day*clear,h[c]-bot[c])-sp(40*night*clear,top[c]-h[c]);a+=S*gx/g;b+=S*gy/g}
+    u[c]=a/MS;v[c]=b/MS}
+  return{u,v,drain:stab};
+}
+/* forecast to start from: the closest stand's own wind if it has one, otherwise one call for the map center */
+async function twForecast(c,t){
+  let b=null;for(const q of plan?.points||[]){if(q.kind!=='stand'||!q.wind||Math.abs(q.wind.for-t)>=36e5)continue;const d=dist(c.lat,c.lng,q.lat,q.lon);if(d<TW_NEAR&&(!b||d<b.d))b={d,w:q.wind}}
+  if(b)return{...b.w,cloud:b.w.cloud??(plan.fc?.forWhen===plan.when&&plan.windSrc!=='now'?plan.fc.cloud:null)};
+  const la=Math.round(c.lat*20)/20,lo=Math.round(c.lng*20)/20,k=`${la},${lo},${Math.round(t/36e5)}`,hit=twWx.get(k);
+  if(hit&&Date.now()-hit.at<3*36e5)return hit;
+  const w=await windAt(la,lo,t);twWx.set(k,w);return w;
+}
+const TwLayer=L.Layer.extend({
+  onAdd(m){const pn=m.getPane('twind')||m.createPane('twind');pn.style.zIndex=450;pn.style.pointerEvents='none';
+    this._c=L.DomUtil.create('canvas','leaflet-zoom-hide',pn);m.on('moveend',twSoon);m.on('zoomstart',this.clear,this);m.on('resize',twSoon)},
+  onRemove(m){this._c.remove();m.off('moveend',twSoon);m.off('zoomstart',this.clear,this);m.off('resize',twSoon)},
+  clear(){this._c.width=0},
+  draw(G,F,wx){
+    const m=this._map,sz=m.getSize(),dpr=Math.min(2,devicePixelRatio||1),c=this._c,o=m.containerPointToLayerPoint([0,0]);
+    c.width=sz.x*dpr;c.height=sz.y*dpr;c.style.width=sz.x+'px';c.style.height=sz.y+'px';L.DomUtil.setPosition(c,o);
+    const g=c.getContext('2d');g.scale(dpr,dpr);g.lineCap=g.lineJoin='round';
+    const wp=m.getPixelBounds().min,k=m.getZoomScale(m.getZoom(),0),b=(wx.wdir+180)*Math.PI/180,sp=[];
+    // arrows sit at fixed spots on the ground so they don't swim when the map is panned
+    for(let y=Math.ceil(wp.y/TW_STEP)*TW_STEP;y<wp.y+sz.y;y+=TW_STEP)for(let x=Math.ceil(wp.x/TW_STEP)*TW_STEP;x<wp.x+sz.x;x+=TW_STEP){
+      const i=Math.round((x/k-G.x0)/G.step0),j=Math.round((y/k-G.y0)/G.step0);if(i<0||j<0||i>=G.nx||j>=G.ny)continue;
+      const u=F.u[j*G.nx+i],v=F.v[j*G.nx+i],s=Math.hypot(u,v),X=x-wp.x,Y=y-wp.y;sp.push(s);
+      if(s<.5){g.beginPath();g.arc(X,Y,3,0,7);g.lineWidth=3;g.strokeStyle='#000a';g.stroke();g.fillStyle='#fff';g.fill();continue}
+      const len=clamp(9+s*1.7,10,38),ux=u/s,uy=v/s,turned=wx.wind>=.5&&ux*Math.sin(b)-uy*Math.cos(b)<Math.cos(Math.PI/6);
+      const tx=X+ux*len/2,ty=Y+uy*len/2,hd=5.5;
+      g.beginPath();g.moveTo(X-ux*len/2,Y-uy*len/2);g.lineTo(tx,ty);
+      g.moveTo(tx-hd*(ux+uy*.7),ty-hd*(uy-ux*.7));g.lineTo(tx,ty);g.lineTo(tx-hd*(ux-uy*.7),ty-hd*(uy+ux*.7));
+      g.strokeStyle='#000c';g.lineWidth=5;g.stroke();g.strokeStyle=turned?'#ff9d2e':'#fff';g.lineWidth=2.2;g.stroke();
+    }
+    return sp.sort((a,b)=>a-b);
+  }
+});
+function twSay(t,key){$('#twMsg').textContent=t;$('#twKey').hidden=!key}
+function twSoon(){if(!twOn)return;clearTimeout(twTimer);twTimer=setTimeout(twDraw,windBusy?600:200)}
+async function twDraw(){
+  if(!twOn||!plan||$('#plan').hidden)return;
+  if(windBusy)return twSoon();
+  const run=++twRun,m=pmap,live=()=>run===twRun&&twOn&&twLayer._map;
+  if(m.getZoom()<TW_MINZ){twLayer.clear();return twSay('Zoom in to see the terrain wind.')}
+  const now=plan.windSrc==='now',t=now?Date.now():plan.when;
+  if(t>Date.now()+15*864e5){twLayer.clear();return twSay('Wind forecasts reach about 15 days ahead.')}
+  const c=m.getCenter(),k=m.getZoomScale(m.getZoom(),0),pb=m.getPixelBounds(),mPerPx0=40075016.686*Math.cos(c.lat*Math.PI/180)/256,pad=900/mPerPx0;
+  let step='forecast';
+  try{
+    const wx=await twForecast(c,t);if(!live())return;
+    if(wx.wind==null||wx.wdir==null)throw Error('no wind');
+    step='elevation';
+    const G=await demGrid(pb.min.x/k-pad,pb.min.y/k-pad,pb.max.x/k+pad,pb.max.y/k+pad,mPerPx0);if(!live())return;
+    const F=terrainWind(G,{...wx,sunAlt:SunCalc.getPosition(new Date(t),c.lat,c.lng).altitude*180/Math.PI}),sp=twLayer.draw(G,F,wx);
+    const at=q=>Math.round(sp[Math.floor((sp.length-1)*q)]||0),lo=at(.05),hi=at(.95);
+    twSay(`Estimated ground wind ${now?'right now':`for ${fmtDate(t)}, ${fmtTime(t)}`}. Forecast is ${Math.round(wx.wind)} mph from ${card(wx.wdir)}; on this ground ${lo===hi?`about ${lo}`:`${lo} to ${hi}`} mph.${F.drain>.25?' Clear and light enough for cold air to drain downhill.':''} Trees aren't counted, so check it at the stand.`,true);
+  }catch(e){if(!live())return;twLayer.clear();
+    twSay(!navigator.onLine?`No signal, and the ${step} for this spot isn't saved on the phone.`:e.status===429?'The weather service has hit its daily limit. Try again tomorrow.':`Couldn't get the ${step}. Move the map or tap Terrain wind to try again.`)}
+}
+function setTw(on){
+  twOn=on;ls.set('twOn',on?'1':'');$('#pTw').classList.toggle('on',on);$('#pTw').setAttribute('aria-pressed',on);$('#twInfo').hidden=!on;
+  if(on){twSay('Working out the wind…');twLayer.addTo(pmap);twSoon()}else{twRun++;twLayer.remove()}
+}
+function initPlanLayers(){
+  twLayer=new TwLayer();
+  const b=$('#pTopo'),mark=()=>{const on=pmap.hasLayer(pBase.topo);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);ls.set('planTopo',on?'1':'')};
+  const topo=on=>{for(const l of[pBase.satG,pBase.osm,pBase.topo])l.remove();(on?pBase.topo:pBase.satG).addTo(pmap);mark()};
+  pmap.on('baselayerchange',mark);b.onclick=()=>topo(!pmap.hasLayer(pBase.topo));
+  $('#pTw').onclick=()=>setTw(!twOn);
+  if(ls.get('planTopo'))topo(true);if(ls.get('twOn'))setTw(true);
 }
 
 /* forecast and moon for the night */
@@ -1042,6 +1191,7 @@ function renderPlan(fit){
   $('#pmap').classList.toggle('dropping',pmode!=='move');
   if(pmap){pmap.invalidateSize();drawPlanMap(fit)}$$('.plf button').forEach(b=>b.classList.toggle('on',b.dataset.f===plFilter()));renderPlanList();renderPlanWx();
   if(plan){loadPlanFc();loadWinds()}
+  twSoon();
 }
 async function startFromPoint(p){
   const h=newHunt();let lat=p.lat,lon=p.lon,gps=false;
