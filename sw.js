@@ -1,4 +1,4 @@
-const SHELL = 'standlog-v12';
+const SHELL = 'standlog-v13';
 const TILES = 'standlog-tiles';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
@@ -25,8 +25,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.hostname.endsWith('open-meteo.com') || url.hostname === 'api.github.com' || url.hostname === 'programs.iowadnr.gov' || url.hostname === 'gisblue.mdc.mo.gov' || url.hostname === 'services.arcgis.com') return; // live data; the page caches what it needs
 
-  // Map and elevation tiles: cache first, so places you've viewed work without signal.
-  if (url.hostname === 'server.arcgisonline.com' || url.href.startsWith('https://s3.amazonaws.com/elevation-tiles-prod/') || url.hostname === 'tile.openstreetmap.org') {
+  // Map, elevation and tree tiles: cache first, so places you've viewed work without signal.
+  if ((url.origin === location.origin && url.pathname.includes('/trees/')) || url.hostname === 'server.arcgisonline.com' || url.href.startsWith('https://s3.amazonaws.com/elevation-tiles-prod/') || url.hostname === 'tile.openstreetmap.org') {
     e.respondWith(caches.open(TILES).then(async c => {
       const hit = await c.match(req);
       if (hit) return hit;
