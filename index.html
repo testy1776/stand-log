@@ -82,7 +82,8 @@ nav button.on{color:var(--hot)}
 table.days{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
 .days th,.days td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}.days th{color:var(--dim);font-weight:600;font-size:13px}
 #pmap{height:min(58vh,520px)}
-#twInfo .legend{margin:6px 0 0}.twk{font-size:18px;line-height:1;margin-right:4px;color:#fff}.twk.t{color:#ff9d2e}
+.row button.on{background:var(--hot);color:#160b02;border-color:var(--hot);font-weight:600}
+.legend i.edge{width:18px;height:4px;border-radius:2px;background:#ff9d2e;vertical-align:3px}.legend i.later{background:#fff2;border:2px dashed #fff}
 #pBest.on{border-color:#5ad17a;color:#5ad17a}
 .row select{width:auto;flex:1;margin:0}#pmap.dropping{outline:2px solid var(--hot);outline-offset:-2px;cursor:crosshair}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -179,10 +180,9 @@ button:disabled{opacity:.35}
     <div class="row2"><label>Name <input type="text" id="pName"></label><label>When <input type="datetime-local" id="pWhen"></label></div>
     <div class="seg4" id="pMode"><button data-m="move">Move map</button><button data-m="stand">+ Stand</button><button data-m="truck">+ Truck</button><button data-m="note">+ Note</button></div>
     <div id="pmap" class="map"></div>
-    <div class="seg" id="pLayers" style="margin:8px 0"><button id="pTopo" aria-pressed="false">Topo map</button><button id="pTw" aria-pressed="false">Terrain wind</button></div>
-    <div id="twInfo" class="note" hidden><span id="twMsg" role="status"></span><div class="legend" id="twKey"><span><b class="twk">↑</b>Blowing this way, longer is faster</span><span><b class="twk t">↑</b>Turned 30° or more by the ground</span></div></div>
+    <div class="row"><button id="pTopo" aria-pressed="false">Topo map</button></div>
     <p class="dim" style="margin:6px 0 0">Tap a pin to see its details and set its good winds. Press and hold a pin to move or delete it.</p>
-    <div class="legend"><span><i class="sq" style="background:#5ab0c8"></i>Downwind of stand</span><span><i style="background:#e0524a"></i>Called recently</span><span><i style="background:#7d8a82"></i>Older stand</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public</span><span><i class="sq" style="background:#c38bff"></i>Walk-in (IHAP, MRAP)</span></div>
+    <div class="legend"><span><i class="sq" style="background:#19c3ff"></i>Your scent at plan time</span><span><i class="edge"></i>Watch here for coyotes circling to catch it</span><span><i class="sq later"></i>Scent 3 hours later, if the wind swings</span><span><i style="background:#e0524a"></i>Called recently</span><span><i style="background:#7d8a82"></i>Older stand</span><span><i style="background:#4da3ff"></i>You</span><span><i class="sq" style="background:#ffd23f"></i>Public</span><span><i class="sq" style="background:#c38bff"></i>Walk-in (IHAP, MRAP)</span></div>
     <div class="seg plf"><button data-f="all">All public land</button><button data-f="night">Night-friendly only</button></div>
     <h3>Wind at your stands</h3>
     <div class="seg" id="pSrc"><button data-s="plan">At plan time</button><button data-s="now">Right now</button></div>
@@ -784,9 +784,10 @@ async function newPlan(){
 }
 function openPlanner(){
   if(!pmap){
-    pmap=L.map('pmap').setView(anchor(),13);pBase=addLayers(pmap,true);histG=L.layerGroup().addTo(pmap);pG=L.layerGroup().addTo(pmap);
+    pmap=L.map('pmap').setView(anchor(),13);pBase=addLayers(pmap,true);histG=L.layerGroup().addTo(pmap);scentG=L.layerGroup().addTo(pmap);pG=L.layerGroup().addTo(pmap);
     pmap.on('click',planDrop);pmap.on('popupclose',()=>{popClosed=Date.now()});
     initPlanLayers();
+    pmap.on('dragstart',()=>{fitWind=false});
     pmap.on('preclick',()=>{if(sheetOpen()){closePinCard();popClosed=Date.now()}});
   }
   plan=plans.find(p=>p.id===ls.get('curPlan'))||plans[0]||null;
@@ -805,7 +806,8 @@ function windStatus(p){
   const dir=card(w.wdir),gust=w.gust!=null?`, gusts ${Math.round(w.gust)}`:'';
   const base=`${Math.round(w.wind)} mph from ${dir}${gust}`;
   if(!p.goodWinds?.length)return{k:'unset',t:`${base}. Set this stand's good winds.`};
-  return p.goodWinds.includes(dir)?{k:'ok',t:`Wind OK: ${base}`}:{k:'bad',t:`Bad wind: ${base}`};
+  const turn=w.next?.find(x=>!p.goodWinds.includes(card(x.wdir)));
+  return p.goodWinds.includes(dir)?{k:'ok',t:turn?`Wind OK until ${fmtTime(turn.for)}, then ${card(turn.wdir)}: ${base}`:`Wind OK: ${base}`}:{k:'bad',t:`Bad wind: ${base}`};
 }
 const skipped=p=>plan.windOnly&&p.kind==='stand'&&windStatus(p).k==='bad';
 const routePts=()=>plan.points.filter(p=>p.kind!=='note'&&!skipped(p));
@@ -830,34 +832,59 @@ async function placeChecks(p){
 }
 
 /* local wind, fetched for each stand's own spot */
-async function windAt(lat,lon,t){
-  const u=`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover&wind_speed_unit=mph&timeformat=unixtime&timezone=auto&start_date=${ymd(new Date(t-864e5))}&end_date=${ymd(new Date(t+864e5))}`;
-  const r=await fetch(u);if(!r.ok)throw Object.assign(Error('Weather service said '+r.status),{status:r.status});const H=(await r.json()).hourly;
-  let i=0;H.time.forEach((x,k)=>{if(Math.abs(x*1000-t)<Math.abs(H.time[i]*1000-t))i=k});
-  return{wind:H.wind_speed_10m[i],gust:H.wind_gusts_10m[i],wdir:H.wind_direction_10m[i],cloud:H.cloud_cover?.[i]??null,for:H.time[i]*1000,at:Date.now()};
+/* What the other weather services say, for how sure to be about direction. Optional: without it the zone just uses its normal width.
+   Returns hour -> list of {wind,wdir}. */
+const OTHER_MODELS='ecmwf_ifs025,icon_seamless,gem_seamless';
+async function otherWinds(lat,lon,range){
+  try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=wind_speed_10m,wind_direction_10m&models=${OTHER_MODELS}&wind_speed_unit=mph&timeformat=unixtime&timezone=auto${range}`);
+    if(!r.ok)return null;const H=(await r.json()).hourly,out=new Map();
+    for(const m of OTHER_MODELS.split(',')){const d=H['wind_direction_10m_'+m],v=H['wind_speed_10m_'+m];if(!d)continue;
+      H.time.forEach((x,k)=>{if(d[k]==null)return;const q=out.get(x*1000)||[];q.push({wdir:d[k],wind:v?.[k]??null});out.set(x*1000,q)})}
+    return out}catch(e){return null}
 }
-let windBusy=false;
+async function windAt(lat,lon,t){
+  const range=`&start_date=${ymd(new Date(t-864e5))}&end_date=${ymd(new Date(t+864e5))}`;
+  const u=`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover&wind_speed_unit=mph&timeformat=unixtime&timezone=auto${range}`;
+  const others=otherWinds(lat,lon,range),r=await fetch(u);if(!r.ok)throw Object.assign(Error('Weather service said '+r.status),{status:r.status});const H=(await r.json()).hourly;
+  let i=0;H.time.forEach((x,k)=>{if(Math.abs(x*1000-t)<Math.abs(H.time[i]*1000-t))i=k});
+  const more=await others;
+  // off = the furthest any other service's direction sits from this one, in degrees
+  const hr=k=>{const o=more?.get(H.time[k]*1000);return{wind:H.wind_speed_10m[k],gust:H.wind_gusts_10m[k],wdir:H.wind_direction_10m[k],cloud:H.cloud_cover?.[k]??null,for:H.time[k]*1000,...(o?{off:Math.round(Math.max(...o.map(x=>Math.abs(swing(H.wind_direction_10m[k],x.wdir))))),n:o.length+1}:{})}},next=[];
+  for(let k=i+1;k<=i+SCENT_H&&k<H.time.length&&H.wind_direction_10m[k]!=null;k++)next.push(hr(k));
+  return{...hr(i),next,at:Date.now()};
+}
+let windBusy=false,fitWind=false;
+// one stand, fresh forecast. A failed try keeps what was there.
+async function recalcStand(p,b){
+  if(!navigator.onLine)return toast('No signal. Keeping the last wind.');
+  b.disabled=true;b.textContent='Working…';const p0=plan;
+  try{p.wind=await windAt(p.lat,p.lon,plan.windSrc==='now'?Date.now():plan.when);await savePlan(p0);toast(`Wind updated for ${p.name}.`)}
+  catch(e){toast(e.status===429?'The weather service has hit its daily limit.':"Couldn't get the wind. Try again.")}
+  if(plan===p0)renderPlan();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-recalc]'),p=b&&plan?.points.find(x=>x.id===b.dataset.recalc);if(p)recalcStand(p,b)});
 async function loadWinds(force){
   if(!plan||windBusy||!navigator.onLine)return;
   const t=plan.windSrc==='now'?Date.now():plan.when;
   if(t>Date.now()+15*864e5){$('#pWindMsg').textContent='Wind forecasts reach about 15 days ahead.';return}
   windBusy=true;const p0=plan;let changed=false;
   try{for(const p of p0.points){if(p.kind!=='stand')continue;
-      if(!force&&p.wind&&Math.abs(p.wind.for-t)<36e5&&Date.now()-p.wind.at<3*36e5)continue;
+      if(!force&&p.wind?.next&&Math.abs(p.wind.for-t)<36e5&&Date.now()-p.wind.at<3*36e5)continue;
       try{p.wind=await windAt(p.lat,p.lon,t);changed=true}catch(e){}}
   }finally{windBusy=false}
-  if(changed&&plan===p0){await savePlan(p0);renderPlan()}
+  if(changed&&plan===p0){await savePlan(p0);renderPlan(fitWind)}
+  fitWind=false;
 }
 
 /* ---------- terrain wind (estimate) ----------
-   One forecast wind for the area, adjusted on the phone for the shape of the land:
+   The stand's forecast wind, adjusted on the phone for the shape of the land:
    1. air is conserved in a layer over the ground, so it speeds up over ridges and bends around high ground
    2. ground just downwind of a rise is sheltered; on calm clear nights low ground is partly cut off from the wind
    3. slope flow: cold air drains downhill at night, warm air drifts uphill in the sun (Mahrt 1982 style) */
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-const TW_MINZ=13,TW_STEP=46,TW_NEAR=8000,DEM_URL='https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
-let pBase=null,twOn=false,twLayer=null,twTimer=null,twRun=0;
-const demTiles=new Map(),twWx=new Map();
+const DEM_URL='https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
+let pBase=null,scentG=null;
+const demTiles=new Map();
 function demTile(z,x,y){
   const k=`${z}/${x}/${y}`;let p=demTiles.get(k);
   if(!p){
@@ -872,8 +899,8 @@ function demTile(z,x,y){
   return p;
 }
 /* square-cell elevation grid (row 0 = north) covering a box given in zoom-0 world pixels */
-async function demGrid(x0,y0,x1,y1,mPerPx0){
-  const wM=(x1-x0)*mPerPx0,hM=(y1-y0)*mPerPx0,cell=Math.max(15,Math.max(wM,hM)/150),nx=Math.ceil(wM/cell)+1,ny=Math.ceil(hM/cell)+1;
+async function demGrid(x0,y0,x1,y1,mPerPx0,cell=10){
+  const wM=(x1-x0)*mPerPx0,hM=(y1-y0)*mPerPx0,nx=Math.ceil(wM/cell)+1,ny=Math.ceil(hM/cell)+1;
   const z=clamp(Math.ceil(Math.log2(mPerPx0/(cell*.7))),10,15),k=2**z,step=cell/mPerPx0*k,X0=x0*k,Y0=y0*k,n=2**z;
   const need=new Map();
   for(let ty=Math.floor((Y0-1)/256);ty<=Math.floor((Y0+ny*step+1)/256);ty++)for(let tx=Math.floor((X0-1)/256);tx<=Math.floor((X0+nx*step+1)/256);tx++)
@@ -906,8 +933,8 @@ function terrainWind(G,wx){
   // layer of air that has to get past the hills: thin when the night is still, deep when it's windy or sunny
   const d0=250-170*stab,D=new Float32Array(N);for(let i=0;i<N;i++)D[i]=clamp(d0+mean[i]-h[i],.35*d0,2*d0);
   // solve div(D(u0+grad p))=0 for p
-  const p=new Float32Array(N),W=1.9;
-  if(U>.05)for(let it=0;it<220;it++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const c=j*nx+i;
+  const p=new Float32Array(N),W=2/(1+Math.sin(Math.PI/Math.max(nx,ny))),its=Math.round(1.5*Math.max(nx,ny));
+  if(U>.05)for(let it=0;it<its;it++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const c=j*nx+i;
     const e=(D[c]+D[c+1])/2,w=(D[c]+D[c-1])/2,s=(D[c]+D[c+nx])/2,n=(D[c]+D[c-nx])/2;
     p[c]+=W*((e*p[c+1]+w*p[c-1]+s*p[c+nx]+n*p[c-nx]+U*cell*(ex*(e-w)+ey*(s-n)))/(e+w+s+n)-p[c])}
   const u=new Float32Array(N),v=new Float32Array(N),reach=Math.max(2,Math.round(400/cell));
@@ -924,71 +951,88 @@ function terrainWind(G,wx){
     u[c]=a/MS;v[c]=b/MS}
   return{u,v,drain:stab};
 }
-/* forecast to start from: the closest stand's own wind if it has one, otherwise one call for the map center */
-async function twForecast(c,t){
-  let b=null;for(const q of plan?.points||[]){if(q.kind!=='stand'||!q.wind||Math.abs(q.wind.for-t)>=36e5)continue;const d=dist(c.lat,c.lng,q.lat,q.lon);if(d<TW_NEAR&&(!b||d<b.d))b={d,w:q.wind}}
-  if(b)return{...b.w,cloud:b.w.cloud??(plan.fc?.forWhen===plan.when&&plan.windSrc!=='now'?plan.fc.cloud:null)};
-  const la=Math.round(c.lat*20)/20,lo=Math.round(c.lng*20)/20,k=`${la},${lo},${Math.round(t/36e5)}`,hit=twWx.get(k);
-  if(hit&&Date.now()-hit.at<3*36e5)return hit;
-  const w=await windAt(la,lo,t);twWx.set(k,w);return w;
+/* ---------- scent zone ----------
+   Where scent from each stand goes, at plan time and SCENT_H hours later. The path follows the terrain wind, so it bends where the ground matters
+   (creek bluffs on calm clear nights) and runs straight where it doesn't (most of Iowa). */
+const SCENT_H=3,SCENT_M=457; // drawn out to 500 yards; scent can carry farther
+// how far each side of the downwind line scent wanders: light wind meanders, steady wind holds a line (judgment, not measured)
+// and wider still when the weather services disagree on direction
+const scentHalf=w=>Math.min(75,Math.max(clamp(10+75/Math.max(w.wind,.1),15,60),(w.off||0)+10));
+const isCalm=w=>w.wind<2;
+const swing=(a,b)=>((b-a+540)%360)-180;
+const lastWind=w=>w.next?.[w.next.length-1];
+const swings=w=>{const z=lastWind(w);return!!z&&(isCalm(z)!==isCalm(w)||!isCalm(w)&&Math.abs(swing(w.wdir,z.wdir))>=20)};
+// which way scent ends up going, after the ground has had its say
+const blows=(p,w)=>{const m=scentFor(p,w).mid;return card(m?brg(p.lat,p.lon,...m[m.length-1]):(w.wdir+180)%360)};
+const pools=(p,w)=>!isCalm(w)&&!!scentFor(p,w).pool;
+function sureText(p){const w=p.wind;if(!w||w.off==null||isCalm(w))return'';
+  return w.off<=20?`${w.n} weather services agree on the direction.`:w.off<=45?`${w.n} weather services differ by up to ${w.off}°, so the zone is drawn wider.`:`Weather services disagree by up to ${w.off}°. Don't count on this until you've checked the wind there.`}
+function scentText(p){
+  const w=p.wind;if(!w)return'';const z=lastWind(w);
+  const a=isCalm(w)?'Nearly calm, so scent can drift any direction':pools(p,w)?'The ground here is likely to trap scent, so it can hang around you or drift any direction':`Scent blows ${blows(p,w)}`;
+  if(!z)return`${a}.`;
+  if(!swings(w))return pools(p,w)?`${a}.`:`${a} and holds through ${fmtTime(z.for)}.`;
+  return isCalm(z)?`${a}, then the wind dies by ${fmtTime(z.for)} and scent can drift any direction.`:`${a}${isCalm(w)||pools(p,w)?', then moves':', swinging to'} ${blows(p,z)} by ${fmtTime(z.for)}.`;
 }
-const TwLayer=L.Layer.extend({
-  onAdd(m){const pn=m.getPane('twind')||m.createPane('twind');pn.style.zIndex=450;pn.style.pointerEvents='none';
-    this._c=L.DomUtil.create('canvas','leaflet-zoom-hide',pn);m.on('moveend',twSoon);m.on('zoomstart',this.clear,this);m.on('resize',twSoon)},
-  onRemove(m){this._c.remove();m.off('moveend',twSoon);m.off('zoomstart',this.clear,this);m.off('resize',twSoon)},
-  clear(){this._c.width=0},
-  draw(G,F,wx){
-    const m=this._map,sz=m.getSize(),dpr=Math.min(2,devicePixelRatio||1),c=this._c,o=m.containerPointToLayerPoint([0,0]);
-    c.width=sz.x*dpr;c.height=sz.y*dpr;c.style.width=sz.x+'px';c.style.height=sz.y+'px';L.DomUtil.setPosition(c,o);
-    const g=c.getContext('2d');g.scale(dpr,dpr);g.lineCap=g.lineJoin='round';
-    const wp=m.getPixelBounds().min,k=m.getZoomScale(m.getZoom(),0),b=(wx.wdir+180)*Math.PI/180,sp=[];
-    // arrows sit at fixed spots on the ground so they don't swim when the map is panned
-    for(let y=Math.ceil(wp.y/TW_STEP)*TW_STEP;y<wp.y+sz.y;y+=TW_STEP)for(let x=Math.ceil(wp.x/TW_STEP)*TW_STEP;x<wp.x+sz.x;x+=TW_STEP){
-      const i=Math.round((x/k-G.x0)/G.step0),j=Math.round((y/k-G.y0)/G.step0);if(i<0||j<0||i>=G.nx||j>=G.ny)continue;
-      const u=F.u[j*G.nx+i],v=F.v[j*G.nx+i],s=Math.hypot(u,v),X=x-wp.x,Y=y-wp.y;sp.push(s);
-      if(s<.5){g.beginPath();g.arc(X,Y,3,0,7);g.lineWidth=3;g.strokeStyle='#000a';g.stroke();g.fillStyle='#fff';g.fill();continue}
-      const len=clamp(9+s*1.7,10,38),ux=u/s,uy=v/s,turned=wx.wind>=.5&&ux*Math.sin(b)-uy*Math.cos(b)<Math.cos(Math.PI/6);
-      const tx=X+ux*len/2,ty=Y+uy*len/2,hd=5.5;
-      g.beginPath();g.moveTo(X-ux*len/2,Y-uy*len/2);g.lineTo(tx,ty);
-      g.moveTo(tx-hd*(ux+uy*.7),ty-hd*(uy-ux*.7));g.lineTo(tx,ty);g.lineTo(tx-hd*(ux-uy*.7),ty-hd*(uy+ux*.7));
-      g.strokeStyle='#000c';g.lineWidth=5;g.stroke();g.strokeStyle=turned?'#ff9d2e':'#fff';g.lineWidth=2.2;g.stroke();
-    }
-    return sp.sort((a,b)=>a-b);
+/* elevation around a stand, and the scent paths worked out on it */
+const standDem=new Map(),scentCache=new Map();
+const wpx=lon=>(lon+180)/360*256,wpy=lat=>(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*256;
+function demAround(lat,lon){
+  const k=`${lat.toFixed(5)},${lon.toFixed(5)}`;let g=standDem.get(k);
+  if(!g){const m0=40075016.686*Math.cos(lat*Math.PI/180)/256,r=1100/m0,x=wpx(lon),y=wpy(lat);
+    g=demGrid(x-r,y-r,x+r,y+r,m0);g.catch(()=>standDem.delete(k));standDem.set(k,g);if(standDem.size>40)standDem.delete(standDem.keys().next().value)}
+  return g;
+}
+const scentKey=(p,w)=>`${p.lat},${p.lon},${w.for},${w.wind},${w.wdir},${w.cloud},${w.off}`;
+/* carry scent downwind in short steps, starting off at an angle and keeping it: returns [lat,lon] points */
+function scentPath(p,w,off,G,F){
+  const out=[[p.lat,p.lon]],step=25,m0=40075016.686*Math.cos(p.lat*Math.PI/180)/256;let lat=p.lat,lon=p.lon;
+  for(let d=0;d<SCENT_M;d+=step){let b=(w.wdir+180)%360;
+    if(F){const i=Math.round((wpx(lon)*m0-G.x0*m0)/G.cell),j=Math.round((wpy(lat)*m0-G.y0*m0)/G.cell),c=j*G.nx+i;
+      if(i>=0&&j>=0&&i<G.nx&&j<G.ny&&Math.hypot(F.u[c],F.v[c])>.3)b=(Math.atan2(F.u[c],-F.v[c])*180/Math.PI+360)%360}
+    [lat,lon]=dest(lat,lon,b+off,Math.min(step,SCENT_M-d));out.push([lat,lon])}
+  return out;
+}
+function scentShape(p,w,G,F){
+  const all=()=>{const ring=[];for(let b=0;b<360;b+=10)ring.push(dest(p.lat,p.lon,b,180));return ring};
+  if(isCalm(w))return{ring:all()};
+  const h=scentHalf(w),rays=[-1,-.75,-.5,-.25,0,.25,.5,.75,1].map(f=>scentPath(p,w,h*f,G,F));
+  // paths that double back mean slopes are pushing air together around the stand: no honest single direction
+  if(rays.filter(q=>dist(p.lat,p.lon,...q[q.length-1])<SCENT_M*.55).length>=3)return{ring:all(),pool:true};
+  return{left:rays[0],right:rays[8],mid:rays[4],ring:[...rays[0],...rays.slice(1,8).map(r=>r[r.length-1]),...[...rays[8]].reverse()]};
+}
+/* straight-line shape right away; the ground-following one replaces it once elevation is in */
+function scentFor(p,w){return scentCache.get(scentKey(p,w))||scentShape(p,w)}
+let scentBusy=false;
+async function loadScent(){
+  if(!plan||scentBusy)return;scentBusy=true;const p0=plan;let got=false;
+  try{for(const p of p0.points){if(p.kind!=='stand'||!p.wind)continue;
+    for(const w of[p.wind,lastWind(p.wind)]){if(!w||isCalm(w)||scentCache.has(scentKey(p,w)))continue;
+      const G=await demAround(p.lat,p.lon),F=terrainWind(G,{...w,sunAlt:SunCalc.getPosition(new Date(w.for),p.lat,p.lon).altitude*180/Math.PI});
+      scentCache.set(scentKey(p,w),scentShape(p,w,G,F));if(scentCache.size>200)scentCache.delete(scentCache.keys().next().value);got=true}}
+  }catch(e){}finally{scentBusy=false}
+  if(got&&plan===p0&&!$('#plan').hidden){drawScent();renderPlanList()}
+}
+function drawScent(){
+  scentG.clearLayers();if(!plan)return;
+  for(const p of plan.points){if(p.kind!=='stand'||!p.wind||skipped(p))continue;
+    const w=p.wind,z=lastWind(w),a=scentFor(p,w),line=(l,o)=>L.polyline(l,{interactive:false,...o}).addTo(scentG);
+    if(swings(w)){const s=scentFor(p,z);
+      L.polygon(s.ring,{color:'#fff',weight:2,dashArray:'3 6',fillColor:'#fff',fillOpacity:.1,interactive:false}).addTo(scentG);
+      scentLabel(s,p,`by ${fmtTime(z.for)}`)}
+    L.polygon(a.ring,{stroke:false,fillColor:'#19c3ff',fillOpacity:.38,interactive:false}).addTo(scentG);
+    if(!a.left){line([...a.ring,a.ring[0]],{color:'#19c3ff',weight:2});continue}
+    for(const e of[a.left,a.right]){line(e,{color:'#000',weight:6,opacity:.55});line(e,{color:'#ff9d2e',weight:3.5})}
+    if(swings(w))scentLabel(a,p,fmtTime(w.for));
   }
-});
-function twSay(t,key){$('#twMsg').textContent=t;$('#twKey').hidden=!key}
-function twSoon(){if(!twOn)return;clearTimeout(twTimer);twTimer=setTimeout(twDraw,windBusy?600:200)}
-async function twDraw(){
-  if(!twOn||!plan||$('#plan').hidden)return;
-  if(windBusy)return twSoon();
-  const run=++twRun,m=pmap,live=()=>run===twRun&&twOn&&twLayer._map;
-  if(m.getZoom()<TW_MINZ){twLayer.clear();return twSay('Zoom in to see the terrain wind.')}
-  const now=plan.windSrc==='now',t=now?Date.now():plan.when;
-  if(t>Date.now()+15*864e5){twLayer.clear();return twSay('Wind forecasts reach about 15 days ahead.')}
-  const c=m.getCenter(),k=m.getZoomScale(m.getZoom(),0),pb=m.getPixelBounds(),mPerPx0=40075016.686*Math.cos(c.lat*Math.PI/180)/256,pad=900/mPerPx0;
-  let step='forecast';
-  try{
-    const wx=await twForecast(c,t);if(!live())return;
-    if(wx.wind==null||wx.wdir==null)throw Error('no wind');
-    step='elevation';
-    const G=await demGrid(pb.min.x/k-pad,pb.min.y/k-pad,pb.max.x/k+pad,pb.max.y/k+pad,mPerPx0);if(!live())return;
-    const F=terrainWind(G,{...wx,sunAlt:SunCalc.getPosition(new Date(t),c.lat,c.lng).altitude*180/Math.PI}),sp=twLayer.draw(G,F,wx);
-    const at=q=>Math.round(sp[Math.floor((sp.length-1)*q)]||0),lo=at(.05),hi=at(.95);
-    twSay(`Estimated ground wind ${now?'right now':`for ${fmtDate(t)}, ${fmtTime(t)}`}. Forecast is ${Math.round(wx.wind)} mph from ${card(wx.wdir)}; on this ground ${lo===hi?`about ${lo}`:`${lo} to ${hi}`} mph.${F.drain>.25?' Clear and light enough for cold air to drain downhill.':''} Trees aren't counted, so check it at the stand.`,true);
-  }catch(e){if(!live())return;twLayer.clear();
-    twSay(!navigator.onLine?`No signal, and the ${step} for this spot isn't saved on the phone.`:e.status===429?'The weather service has hit its daily limit. Try again tomorrow.':`Couldn't get the ${step}. Move the map or tap Terrain wind to try again.`)}
 }
-function setTw(on){
-  twOn=on;ls.set('twOn',on?'1':'');$('#pTw').classList.toggle('on',on);$('#pTw').setAttribute('aria-pressed',on);$('#twInfo').hidden=!on;
-  if(on){twSay('Working out the wind…');twLayer.addTo(pmap);twSoon()}else{twRun++;twLayer.remove()}
-}
+function scentLabel(s,p,t){const at=s.mid?s.mid[Math.round(s.mid.length*.72)]:dest(p.lat,p.lon,0,180);
+  L.marker(at,{interactive:false,icon:L.divIcon({className:'',html:`<div class="lgl">${esc(t)}</div>`,iconSize:null})}).addTo(scentG)}
 function initPlanLayers(){
-  twLayer=new TwLayer();
   const b=$('#pTopo'),mark=()=>{const on=pmap.hasLayer(pBase.topo);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);ls.set('planTopo',on?'1':'')};
   const topo=on=>{for(const l of[pBase.satG,pBase.osm,pBase.topo])l.remove();(on?pBase.topo:pBase.satG).addTo(pmap);mark()};
   pmap.on('baselayerchange',mark);b.onclick=()=>topo(!pmap.hasLayer(pBase.topo));
-  $('#pTw').onclick=()=>setTw(!twOn);
-  if(ls.get('planTopo'))topo(true);if(ls.get('twOn'))setTw(true);
+  if(ls.get('planTopo'))topo(true);
 }
 
 /* forecast and moon for the night */
@@ -1031,17 +1075,18 @@ function iconFor(p,n){
   return L.divIcon({className:'',html:`<div class="mk ${p.kind==='truck'?'tr':'nt'}${selPt===p.id?' sel':''}">${p.kind==='truck'?'P':'!'}</div>`,iconSize:[26,26],iconAnchor:[13,13]});
 }
 function drawPlanMap(fit){
-  pG.clearLayers();histG.clearLayers();
-  if(fit){const pts=plan?plan.points.map(p=>[p.lat,p.lon]):[];if(pts.length>1)pmap.fitBounds(pts,{padding:[40,40],maxZoom:16});else pmap.setView(anchor(),pts.length?15:(me||hunts.some(h=>h.lat!=null))?13:7)}
+  if(fit)fitWind=true;
+  pG.clearLayers();histG.clearLayers();scentG.clearLayers();
+  if(fit){const pts=plan?plan.points.map(p=>[p.lat,p.lon]):[];
+    for(const p of plan?.points||[])if(p.kind==='stand'&&p.wind)pts.push(...scentShape(p,p.wind).ring);
+    if(pts.length>1)pmap.fitBounds(pts,{padding:[40,40],maxZoom:16,animate:false});else pmap.setView(anchor(),pts.length?15:(me||hunts.some(h=>h.lat!=null))?13:7,{animate:false})}
   const a=alertCfg(),since=Date.now()-a.days*864e5;
   for(const h of hunts){if(h.lat==null)continue;const recent=h.start>=since;
     L.circleMarker([h.lat,h.lon],{radius:recent?6:4,color:'#fff',weight:1,fillColor:recent?'#e0524a':'#7d8a82',fillOpacity:.9})
       .bindTooltip(`Called here ${fmtDate(h.start)}${h.coyotes.length?`, ${h.coyotes.length} seen`:''}`).on('click',planDrop).addTo(histG);
     if(recent)L.circle([h.lat,h.lon],{radius:a.mi*1609.34,color:'#e0524a',weight:1,dashArray:'4 6',fill:false,interactive:false}).addTo(histG)}
   if(!plan)return;
-  for(const p of plan.points){if(p.kind!=='stand'||!p.wind||skipped(p))continue;
-    const b=(p.wind.wdir+180)%360,arc=[];for(let d=-30;d<=30;d+=10)arc.push(dest(p.lat,p.lon,b+d,350));
-    L.polygon([[p.lat,p.lon],...arc],{color:'#5ab0c8',weight:1,fillOpacity:.22,interactive:false}).addTo(pG)}
+  drawScent();
   const r=routePts();
   if(r.length>1){L.polyline(r.map(p=>[p.lat,p.lon]),{color:'#fff',weight:2.5,dashArray:'7 7',opacity:.85,interactive:false}).addTo(pG);
     for(let i=1;i<r.length;i++){const A=r[i-1],B=r[i];
@@ -1103,7 +1148,9 @@ function pointCard(p,i,num,r=routePts(),stands=plan.points.filter(x=>x.kind==='s
       const rec=recentNear(p.lat,p.lon),np=nearestPast(p.lat,p.lon);
       if(rec.length){const x=rec[0],days=Math.max(0,Math.round((Date.now()-x.h.start)/864e5));
         rows.push(`<div class="alert">Called ${esc(yd(x.d))} from here ${days?`${days} day${days>1?'s':''} ago`:'today'} (${esc(fmtDate(x.h.start))})${rec.length>1?`, ${rec.length} times in the last ${alertCfg().days} days`:''}. Coyotes nearby may be call-shy.</div>`)}
-      rows.push(`<div class="wst w-${ws.k}">${esc(ws.t)}${p.wind?` · downwind side is ${card((p.wind.wdir+180)%360)}`:''}</div>`);
+      rows.push(`<div class="wst w-${ws.k}">${esc(ws.t)}</div>`);
+      if(p.wind)rows.push(`<div>${esc(scentText(p))} ${esc(sureText(p))}</div>`);
+      rows.push(`<div class="row"><button type="button" data-recalc="${p.id}">Recalculate wind here</button><span class="dim">${p.wind?.at?`Checked ${esc(fmtTime(p.wind.at))}`:''}</span></div>`);
       if(o)rows.push(`<div>Nearest planned stand: ${esc(o.x.name)}, ${esc(yd(o.d))} ${card(brg(p.lat,p.lon,o.x.lat,o.x.lon))}${o.d<800?' (close: they may hear the last stand)':''}</div>`);
       rows.push(`<div>Nearest past stand: ${np?`${esc(fmtDate(np.h.start))}, ${esc(yd(np.d))} ${card(brg(p.lat,p.lon,np.h.lat,np.h.lon))}`:'none logged yet'}</div>`);
     }
@@ -1191,7 +1238,7 @@ function renderPlan(fit){
   $('#pmap').classList.toggle('dropping',pmode!=='move');
   if(pmap){pmap.invalidateSize();drawPlanMap(fit)}$$('.plf button').forEach(b=>b.classList.toggle('on',b.dataset.f===plFilter()));renderPlanList();renderPlanWx();
   if(plan){loadPlanFc();loadWinds()}
-  twSoon();
+  loadScent();
 }
 async function startFromPoint(p){
   const h=newHunt();let lat=p.lat,lon=p.lon,gps=false;
